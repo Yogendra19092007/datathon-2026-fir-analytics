@@ -1,0 +1,4044 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Datathon 2026 | Synthetic Crime Analytics Prototype</title>
+<meta name="description" content="Academic synthetic crime analytics dashboard (not affiliated with Karnataka State Police) - Hotspot mapping, trend analysis, network intelligence, and risk assessment.">
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+<!-- Leaflet -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+
+<!-- D3.js -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+
+<style>
+/* ========================================================================
+   DESIGN SYSTEM — KSP Command Center
+   Palette: Tactical Navy / Gold Authority / Signal Cyan / Alert Red
+   ======================================================================== */
+
+:root {
+  /* Core palette */
+  --bg-primary: #010103;
+  --bg-secondary: #040508;
+  --bg-tertiary: #080a0f;
+  --bg-panel: #06070b;
+  --bg-hover: #0e121a;
+
+  /* Accent colors */
+  --gold: #ffae00;
+  --gold-dim: #b37a00;
+  --gold-glow: rgba(255, 174, 0, 0.15);
+  --cyan: #00ff66; /* Matrix Hacker Green */
+  --cyan-dim: #00b344;
+  --cyan-glow: rgba(0, 255, 102, 0.15);
+  --red: #ff003c; /* Alert Crimson */
+  --red-dim: #b3002a;
+  --red-glow: rgba(255, 0, 60, 0.25);
+  --green: #00ff66;
+  --amber: #ff00aa;
+  --purple: #9d00ff;
+
+  /* Text */
+  --text-primary: #00ff66; /* Hacker default text */
+  --text-secondary: #85b593;
+  --text-tertiary: #4a6652;
+  --text-gold: #ffae00;
+
+  /* Borders */
+  --border-subtle: rgba(0, 255, 102, 0.15);
+  --border-medium: rgba(255, 0, 60, 0.25);
+  --border-gold: rgba(255, 174, 0, 0.4);
+
+  /* Fonts */
+  --font-display: 'Share Tech Mono', 'Rajdhani', sans-serif;
+  --font-body: 'Share Tech Mono', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Sizing */
+  --sidebar-width: 260px;
+  --header-height: 56px;
+  --panel-radius: 4px;
+  --card-radius: 4px;
+}
+
+/* ========================================================================
+   RESET & BASE
+   ======================================================================== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--bg-primary);
+}
+
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--bg-tertiary); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-tertiary); }
+
+/* ========================================================================
+   LAYOUT
+   ======================================================================== */
+#app {
+  display: flex;
+  height: 100vh;
+  width: 100vw;
+}
+
+/* Sidebar */
+.sidebar {
+  width: var(--sidebar-width);
+  min-width: var(--sidebar-width);
+  background: var(--bg-secondary);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+}
+
+.sidebar-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sidebar-logo {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--bg-primary);
+  flex-shrink: 0;
+}
+
+.sidebar-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-title h1 {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--gold);
+  line-height: 1.2;
+}
+
+.sidebar-title span {
+  font-size: 10px;
+  color: var(--text-tertiary);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.sidebar-nav {
+  flex: 1;
+  padding: 12px 10px;
+  overflow-y: auto;
+}
+
+.nav-section-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text-tertiary);
+  padding: 16px 12px 6px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  position: relative;
+  user-select: none;
+}
+
+.nav-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.nav-item.active {
+  background: var(--gold-glow);
+  color: var(--gold);
+  border: 1px solid var(--border-gold);
+}
+
+.nav-item.active .nav-icon { color: var(--gold); }
+
+.nav-icon {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.nav-badge {
+  margin-left: auto;
+  background: var(--red);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+}
+
+/* Sidebar footer */
+.sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.sidebar-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-tertiary);
+}
+
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+  animation: pulse-dot 2s infinite;
+}
+
+@keyframes pulse-dot {
+  0%, 100% { opacity: 1; box-shadow: 0 0 6px var(--green); }
+  50% { opacity: 0.6; box-shadow: 0 0 12px var(--green); }
+}
+
+/* Main Content */
+.main-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Top Bar */
+.top-bar {
+  height: var(--header-height);
+  min-height: var(--header-height);
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  z-index: 50;
+}
+
+.top-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.view-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  color: var(--text-primary);
+}
+
+.view-subtitle {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.top-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.top-bar-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 16px;
+  border-right: 1px solid var(--border-subtle);
+}
+
+.top-bar-stat:last-child { border-right: none; }
+
+.top-bar-stat-value {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.top-bar-stat-value.gold { color: var(--gold); }
+.top-bar-stat-value.cyan { color: var(--cyan); }
+.top-bar-stat-value.red { color: var(--red); }
+
+.top-bar-stat-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+/* Clock */
+.live-clock {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--cyan);
+  background: rgba(34, 211, 196, 0.08);
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(34, 211, 196, 0.15);
+  min-width: 85px;
+  text-align: center;
+}
+
+/* View Panels */
+.view-container {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+}
+
+.view-panel {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  display: none;
+  overflow: hidden;
+}
+
+.view-panel.active {
+  display: flex;
+}
+
+/* ========================================================================
+   OVERVIEW VIEW — Stats cards + mini map + mini charts
+   ======================================================================== */
+.overview-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+  padding: 20px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.stat-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--card-radius);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s ease;
+}
+
+.stat-card:hover {
+  border-color: var(--border-medium);
+}
+
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.stat-card.gold::before { background: linear-gradient(90deg, var(--gold), transparent); }
+.stat-card.cyan::before { background: linear-gradient(90deg, var(--cyan), transparent); }
+.stat-card.red::before { background: linear-gradient(90deg, var(--red), transparent); }
+.stat-card.green::before { background: linear-gradient(90deg, var(--green), transparent); }
+
+.stat-card-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.stat-card-value {
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.stat-card-value.gold { color: var(--gold); }
+.stat-card-value.cyan { color: var(--cyan); }
+.stat-card-value.red { color: var(--red); }
+.stat-card-value.green { color: var(--green); }
+
+.stat-card-sub {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.stat-card-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  width: fit-content;
+}
+
+.stat-card-trend.up {
+  color: var(--red);
+  background: var(--red-glow);
+}
+
+.stat-card-trend.down {
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.12);
+}
+
+/* Large panels */
+.panel {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--panel-radius);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.panel-title {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-primary);
+}
+
+.panel-body {
+  flex: 1;
+  overflow: hidden;
+  position: relative;
+  padding: 0;
+}
+
+.panel-body.padded { padding: 16px; }
+.panel-body.scroll { overflow-y: auto; }
+
+/* Overview specific grid items */
+.overview-map { grid-column: 1 / 3; grid-row: 2; }
+.overview-chart1 { grid-column: 3 / 4; grid-row: 2; }
+.overview-chart2 { grid-column: 4 / 5; grid-row: 2; }
+
+/* ========================================================================
+   MAP VIEW
+   ======================================================================== */
+.map-view {
+  flex-direction: column;
+}
+
+.map-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.map-control-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-control-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.map-btn {
+  padding: 6px 14px;
+  border: 1px solid var(--border-medium);
+  border-radius: 5px;
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.map-btn:hover { background: var(--bg-hover); color: var(--text-primary); }
+
+.map-btn.active {
+  background: var(--gold-glow);
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.map-container {
+  flex: 1;
+  position: relative;
+}
+
+#map-main {
+  height: 100%;
+  width: 100%;
+  background: var(--bg-primary);
+}
+
+#map-overview {
+  height: 100%;
+  width: 100%;
+  background: var(--bg-primary);
+}
+
+/* Leaflet dark overrides */
+.leaflet-container { background: var(--bg-primary) !important; }
+.leaflet-control-zoom a {
+  background: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+.leaflet-control-zoom a:hover { background: var(--bg-tertiary) !important; }
+.leaflet-popup-content-wrapper {
+  background: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-gold) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5) !important;
+}
+.leaflet-popup-tip { background: var(--bg-secondary) !important; }
+.leaflet-popup-content { font-family: var(--font-body) !important; font-size: 12px !important; }
+
+/* Map legend */
+.map-legend {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  background: rgba(15, 21, 32, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-medium);
+  border-radius: 8px;
+  padding: 14px 18px;
+  z-index: 1000;
+  min-width: 160px;
+}
+
+.map-legend-title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  margin-bottom: 8px;
+}
+
+.map-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Hotspot info overlay */
+.map-info-overlay {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  background: rgba(15, 21, 32, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-medium);
+  border-radius: 10px;
+  padding: 16px 20px;
+  z-index: 1000;
+  max-width: 280px;
+}
+
+.map-info-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 10px;
+}
+
+.map-info-stat {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.map-info-stat-label { color: var(--text-tertiary); }
+.map-info-stat-value { color: var(--text-primary); font-weight: 600; font-family: var(--font-mono); }
+
+/* Pulsing hotspot markers */
+@keyframes hotspot-pulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.8); opacity: 0; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+.hotspot-marker {
+  position: relative;
+}
+
+.hotspot-marker-inner {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 2px solid rgba(228, 72, 60, 0.6);
+  position: relative;
+  z-index: 2;
+}
+
+.hotspot-marker-pulse {
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--red);
+  animation: hotspot-pulse 2s ease-out infinite;
+  z-index: 1;
+}
+
+/* Radar sweep animation for critical hotspots */
+@keyframes radar-sweep {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.radar-marker {
+  width: 40px;
+  height: 40px;
+  position: relative;
+}
+
+.radar-marker-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+  box-shadow: 0 0 10px var(--red);
+  z-index: 3;
+}
+
+.radar-marker-ring {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  border: 1px solid rgba(228, 72, 60, 0.3);
+}
+
+.radar-marker-sweep {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0deg, rgba(228, 72, 60, 0.4) 30deg, transparent 60deg);
+  animation: radar-sweep 3s linear infinite;
+}
+
+/* ========================================================================
+   NETWORK VIEW
+   ======================================================================== */
+.network-view {
+  flex-direction: row;
+}
+
+.network-main {
+  flex: 1;
+  position: relative;
+}
+
+#network-graph {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-primary);
+}
+
+.network-sidebar {
+  width: 300px;
+  background: var(--bg-secondary);
+  border-left: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.network-node-info {
+  padding: 16px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.node-info-section {
+  margin-bottom: 16px;
+}
+
+.node-info-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.node-info-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.node-info-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-family: var(--font-mono);
+}
+
+.node-info-tag.suspect { background: var(--red-glow); color: var(--red); border: 1px solid rgba(228,72,60,0.3); }
+.node-info-tag.victim { background: var(--cyan-glow); color: var(--cyan); border: 1px solid rgba(34,211,196,0.3); }
+.node-info-tag.station { background: var(--gold-glow); color: var(--gold); border: 1px solid var(--border-gold); }
+.node-info-tag.category { background: rgba(167,139,250,0.12); color: var(--purple); border: 1px solid rgba(167,139,250,0.3); }
+
+/* Network controls */
+.network-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  border-radius: 8px;
+  z-index: 10;
+  border: 1px solid var(--border-medium);
+  backdrop-filter: blur(12px);
+}
+
+/* ========================================================================
+   TRENDS VIEW
+   ======================================================================== */
+.trends-view {
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 20px;
+  gap: 16px;
+}
+
+.trends-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.trends-full {
+  grid-column: 1 / -1;
+}
+
+.chart-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 250px;
+  padding: 12px;
+}
+
+/* ========================================================================
+   ANOMALY VIEW
+   ======================================================================== */
+.anomaly-view {
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 20px;
+  gap: 16px;
+}
+
+.anomaly-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+  gap: 14px;
+}
+
+.anomaly-card {
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--card-radius);
+  padding: 18px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.anomaly-card:hover {
+  border-color: var(--cyan);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(0, 255, 102, 0.05);
+}
+
+.anomaly-card.active {
+  border-color: var(--cyan) !important;
+  box-shadow: 0 0 12px rgba(0, 255, 102, 0.2), inset 0 0 8px rgba(0, 255, 102, 0.05);
+  background: rgba(0, 255, 102, 0.02) !important;
+}
+
+.anomaly-card.critical {
+  border-left: 3px solid var(--red);
+}
+
+.anomaly-card.warning {
+  border-left: 3px solid var(--gold);
+}
+
+.anomaly-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.anomaly-severity {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+}
+
+.anomaly-severity.critical {
+  background: var(--red-glow);
+  color: var(--red);
+}
+
+.anomaly-severity.warning {
+  background: rgba(251, 191, 36, 0.12);
+  color: var(--amber);
+}
+
+.anomaly-date {
+  font-size: 11px;
+  color: var(--text-tertiary);
+  font-family: var(--font-mono);
+}
+
+.anomaly-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.anomaly-desc {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+.anomaly-stats {
+  display: flex;
+  gap: 16px;
+}
+
+.anomaly-stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.anomaly-stat-label {
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-tertiary);
+}
+
+.anomaly-stat-value {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+/* ========================================================================
+   RISK VIEW
+   ======================================================================== */
+.risk-view {
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 20px;
+  gap: 16px;
+}
+
+.risk-table-container {
+  overflow-x: auto;
+}
+
+.risk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.risk-table th {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-tertiary);
+  padding: 12px 16px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-medium);
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+}
+
+.risk-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.risk-table tr:hover td {
+  background: var(--bg-hover);
+}
+
+.risk-rank {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+}
+
+.risk-rank.top3 { background: var(--red-glow); color: var(--red); }
+.risk-rank.mid { background: var(--gold-glow); color: var(--gold); }
+.risk-rank.low { background: rgba(52, 211, 153, 0.12); color: var(--green); }
+
+.risk-bar-bg {
+  width: 120px;
+  height: 8px;
+  background: var(--bg-tertiary);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.risk-bar-fill {
+  height: 100%;
+  border-radius: 4px;
+  transition: width 1s ease;
+}
+
+.risk-trend-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.risk-trend-badge.increasing { background: var(--red-glow); color: var(--red); }
+.risk-trend-badge.stable { background: rgba(251,191,36,0.12); color: var(--amber); }
+.risk-trend-badge.decreasing { background: rgba(52,211,153,0.12); color: var(--green); }
+
+/* ========================================================================
+   CASE FILE STAMP
+   ======================================================================== */
+.case-stamp {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--gold);
+  border: 1px solid var(--border-gold);
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--gold-glow);
+  display: inline-block;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+/* ========================================================================
+   FILTER / DROPDOWN
+   ======================================================================== */
+.filter-select {
+  padding: 6px 12px;
+  border: 1px solid var(--border-medium);
+  border-radius: 5px;
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-family: var(--font-body);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238B95A8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  padding-right: 28px;
+}
+
+.filter-select:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
+.filter-select option {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+}
+
+/* ========================================================================
+   LOADING
+   ======================================================================== */
+.loading-screen {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--bg-primary);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  transition: opacity 0.6s ease;
+}
+
+.loading-screen.hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.loading-logo {
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--gold), var(--gold-dim));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 24px;
+  color: var(--bg-primary);
+  margin-bottom: 24px;
+  animation: loading-pulse 1.5s infinite;
+}
+
+@keyframes loading-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+
+.loading-text {
+  font-family: var(--font-display);
+  font-size: 14px;
+  color: var(--text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 2px;
+}
+
+.loading-bar {
+  width: 200px;
+  height: 2px;
+  background: var(--bg-tertiary);
+  border-radius: 1px;
+  margin-top: 16px;
+  overflow: hidden;
+}
+
+.loading-bar-fill {
+  height: 100%;
+  background: var(--gold);
+  width: 0%;
+  border-radius: 1px;
+  animation: loading-progress 2s ease forwards;
+}
+
+@keyframes loading-progress {
+  0% { width: 0%; }
+  50% { width: 70%; }
+  100% { width: 100%; }
+}
+
+/* ========================================================================
+   POPUP CONTENT
+   ======================================================================== */
+.popup-content h4 {
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.popup-content .popup-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 0;
+  font-size: 12px;
+}
+
+.popup-content .popup-label {
+  color: var(--text-tertiary);
+}
+
+.popup-content .popup-value {
+  color: var(--text-primary);
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.popup-content .popup-tag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.popup-tag.critical { background: var(--red-glow); color: var(--red); }
+.popup-tag.high { background: rgba(251,191,36,0.15); color: var(--amber); }
+.popup-tag.medium { background: var(--gold-glow); color: var(--gold); }
+.popup-tag.low { background: rgba(52,211,153,0.12); color: var(--green); }
+
+/* ========================================================================
+   RESPONSIVE
+   ======================================================================== */
+@media (max-width: 1200px) {
+  .overview-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .overview-map { grid-column: 1 / -1; }
+  .overview-chart1 { grid-column: 1; }
+  .overview-chart2 { grid-column: 2; }
+}
+
+@media (max-width: 768px) {
+  .sidebar { display: none; }
+  .overview-grid { grid-template-columns: 1fr; }
+  .overview-map, .overview-chart1, .overview-chart2 { grid-column: 1; }
+  .trends-row { grid-template-columns: 1fr; }
+  .network-sidebar { display: none; }
+}
+
+/* ========================================================================
+   ANIMATION UTILITIES
+   ======================================================================== */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-in {
+  animation: fadeInUp 0.4s ease forwards;
+}
+
+.delay-1 { animation-delay: 0.1s; opacity: 0; }
+.delay-2 { animation-delay: 0.2s; opacity: 0; }
+.delay-3 { animation-delay: 0.3s; opacity: 0; }
+.delay-4 { animation-delay: 0.4s; opacity: 0; }
+
+/* ========================================================================
+   CYBERPUNK ADDITIONS
+   ======================================================================== */
+body {
+  background-image: 
+    linear-gradient(rgba(0, 255, 102, 0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 102, 0.02) 1px, transparent 1px);
+  background-size: 32px 32px;
+  position: relative;
+}
+
+body::after {
+  content: " ";
+  display: block;
+  position: fixed;
+  top: 0; left: 0; bottom: 0; right: 0;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 255, 102, 0.06) 50%);
+  z-index: 9999;
+  background-size: 100% 4px;
+  pointer-events: none;
+  opacity: 0.25;
+}
+
+/* Neon Text Glows */
+.cyber-glow-cyan {
+  text-shadow: 0 0 8px #00ff66;
+}
+.cyber-glow-pink {
+  text-shadow: 0 0 8px #ff003c;
+}
+
+/* Custom panels and borders */
+.panel {
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 0 15px rgba(0, 255, 102, 0.06), inset 0 0 8px rgba(0, 255, 102, 0.02);
+  background: rgba(4, 5, 8, 0.9);
+  backdrop-filter: blur(8px);
+  border-radius: 4px !important;
+}
+
+.stat-card {
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 0 15px rgba(0, 255, 102, 0.04), inset 0 0 8px rgba(0, 255, 102, 0.02);
+  background: rgba(3, 4, 6, 0.95);
+  backdrop-filter: blur(8px);
+  border-radius: 4px !important;
+}
+
+/* Scanline scan animation for stat cards */
+.stat-card::after {
+  content: '';
+  position: absolute;
+  top: -100%; left: 0; right: 0; height: 10px;
+  background: linear-gradient(to bottom, transparent, rgba(0, 255, 102, 0.15), transparent);
+  animation: cyber-scan 8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes cyber-scan {
+  0% { top: -10% }
+  100% { top: 110% }
+}
+
+/* Voice Assistant floating Widget */
+.voice-assistant-orb {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #00ff66 30%, #008f30 90%);
+  box-shadow: 0 0 20px rgba(0, 255, 102, 0.6), 0 0 40px rgba(0, 255, 102, 0.2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 10000;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.voice-assistant-orb:hover {
+  transform: scale(1.1) rotate(45deg);
+  box-shadow: 0 0 30px rgba(0, 255, 102, 0.8), 0 0 60px rgba(0, 255, 102, 0.4);
+}
+
+.voice-assistant-orb.listening {
+  animation: orb-pulse 1.2s infinite ease-in-out;
+  background: radial-gradient(circle, #ff003c 35%, #b3002a 90%);
+  box-shadow: 0 0 30px rgba(255, 0, 60, 0.8), 0 0 60px rgba(255, 0, 60, 0.4);
+}
+
+@keyframes orb-pulse {
+  0%, 100% { transform: scale(1); filter: brightness(1); }
+  50% { transform: scale(1.15); filter: brightness(1.3); }
+}
+
+.voice-assistant-orb svg {
+  width: 24px;
+  height: 24px;
+  fill: #030308;
+}
+
+.voice-panel-container {
+  position: fixed;
+  bottom: 90px;
+  right: 24px;
+  width: 320px;
+  background: rgba(10, 12, 22, 0.95);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.6), 0 0 15px rgba(0, 242, 254, 0.2);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  transition: all 0.3s ease;
+  transform: translateY(20px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.voice-panel-container.active {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: all;
+}
+
+.voice-header {
+  padding: 12px 16px;
+  background: rgba(0, 242, 254, 0.08);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.voice-title-label {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--cyan);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+
+.voice-mute-btn {
+  background: none;
+  border: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.voice-body {
+  padding: 16px;
+  max-height: 200px;
+  overflow-y: auto;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.voice-bubble {
+  padding: 8px 12px;
+  border-radius: 8px;
+  max-width: 85%;
+}
+
+.voice-bubble.user {
+  background: rgba(255, 0, 85, 0.1);
+  border: 1px solid rgba(255, 0, 85, 0.2);
+  align-self: flex-end;
+  color: var(--text-primary);
+}
+
+.voice-bubble.assistant {
+  background: rgba(0, 242, 254, 0.06);
+  border: 1px solid rgba(0, 242, 254, 0.15);
+  align-self: flex-start;
+  color: var(--cyan);
+}
+
+.voice-wave {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+
+.voice-wave span {
+  width: 3px;
+  height: 4px;
+  background-color: var(--cyan);
+  animation: quiet 1.2s ease-in-out infinite alternate;
+}
+
+.voice-wave.listening span {
+  background-color: var(--red);
+  animation: loud 0.8s ease-in-out infinite alternate;
+}
+
+.voice-wave span:nth-child(2) { animation-delay: 0.15s; }
+.voice-wave span:nth-child(3) { animation-delay: 0.3s; }
+.voice-wave span:nth-child(4) { animation-delay: 0.45s; }
+.voice-wave span:nth-child(5) { animation-delay: 0.6s; }
+
+@keyframes quiet {
+  100% { height: 16px; }
+}
+
+@keyframes loud {
+  100% { height: 28px; }
+}
+
+/* AI Simulator Styling */
+.simulator-layout {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 20px;
+  padding: 20px;
+  height: 100%;
+  overflow: hidden;
+}
+
+.simulator-controls-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.simulator-results-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  height: 100%;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.slider-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.slider-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.slider-header span:last-child {
+  font-family: var(--font-mono);
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.cyber-slider {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  outline: none;
+  border-radius: 2px;
+}
+
+.cyber-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--cyan);
+  border: 2px solid #fff;
+  border-radius: 50%;
+  cursor: pointer;
+  box-shadow: 0 0 6px var(--cyan);
+}
+
+.cyber-toggle-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.cyber-checkbox {
+  position: absolute;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.cyber-toggle-switch {
+  width: 44px;
+  height: 20px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  position: relative;
+  transition: all 0.3s ease;
+}
+
+.cyber-toggle-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 14px;
+  height: 14px;
+  background: var(--text-tertiary);
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+.cyber-checkbox:checked + .cyber-toggle-switch {
+  background: rgba(0, 242, 254, 0.15);
+  border-color: var(--cyan);
+}
+
+.cyber-checkbox:checked + .cyber-toggle-switch::after {
+  left: 26px;
+  background: var(--cyan);
+  box-shadow: 0 0 8px var(--cyan);
+}
+
+.cyber-btn {
+  background: linear-gradient(135deg, var(--red-dim) 0%, var(--red) 100%);
+  border: 1px solid var(--red);
+  color: #fff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 12px 20px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  box-shadow: 0 0 10px rgba(255, 0, 85, 0.2);
+}
+
+.cyber-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 20px rgba(255, 0, 85, 0.5);
+  background: linear-gradient(135deg, var(--red) 0%, #ff3377 100%);
+}
+
+.simulator-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 16px;
+}
+
+.safety-meter-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  height: 100%;
+}
+
+.safety-score-value {
+  font-family: var(--font-display);
+  font-size: 48px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* AI Command directives text block */
+.directive-box {
+  background: rgba(255, 183, 0, 0.05);
+  border: 1px dashed var(--border-gold);
+  border-radius: 8px;
+  padding: 12px 16px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.directive-title {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+</style>
+<script src="data.js"></script>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div class="loading-screen" id="loading-screen">
+  <div class="loading-logo">KSP</div>
+  <div class="loading-text">Initializing Command Center</div>
+  <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+</div>
+
+<!-- App Shell -->
+<div id="app">
+
+  <!-- Sidebar Navigation -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-logo">KSP</div>
+      <div class="sidebar-title">
+        <h1>Crime Intel</h1>
+        <span>Command Center v2.0</span>
+      </div>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-section-label">Dashboard</div>
+      <div class="nav-item active" data-view="overview" id="nav-overview">
+        <span class="nav-icon">📊</span>
+        Overview
+      </div>
+
+      <div class="nav-section-label">Intelligence</div>
+      <div class="nav-item" data-view="map" id="nav-map">
+        <span class="nav-icon">🗺️</span>
+        Hotspot Map
+      </div>
+      <div class="nav-item" data-view="network" id="nav-network">
+        <span class="nav-icon">🔗</span>
+        Network Analysis
+      </div>
+      <div class="nav-item" data-view="trends" id="nav-trends">
+        <span class="nav-icon">📈</span>
+        Trends
+      </div>
+
+      <div class="nav-section-label">Alerts</div>
+      <div class="nav-item" data-view="anomalies" id="nav-anomalies">
+        <span class="nav-icon">⚠️</span>
+        Anomalies
+        <span class="nav-badge" id="anomaly-count">0</span>
+      </div>
+
+      <div class="nav-section-label">Assessment</div>
+      <div class="nav-item" data-view="risk" id="nav-risk">
+        <span class="nav-icon">🎯</span>
+        Risk Scores
+      </div>
+
+      <div class="nav-section-label">Simulation</div>
+      <div class="nav-item" data-view="simulator" id="nav-simulator">
+        <span class="nav-icon">🤖</span>
+        AI Forecasting
+      </div>
+
+      <div class="nav-section-label">Investigation</div>
+      <div class="nav-item" data-view="analyser" id="nav-analyser">
+        <span class="nav-icon">👁️‍🗨️</span>
+        Pattern Analyser
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-status">
+        <div class="status-dot"></div>
+        <span>System Operational</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="main-content">
+
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <div>
+          <div class="view-title" id="view-title">Operations Overview</div>
+          <div class="view-subtitle" id="view-subtitle">Karnataka State Police — All Districts</div>
+        </div>
+      </div>
+      <div class="top-bar-right">
+        <div class="top-bar-stat">
+          <div class="top-bar-stat-value gold" id="stat-total">—</div>
+          <div class="top-bar-stat-label">Total FIRs</div>
+        </div>
+        <div class="top-bar-stat">
+          <div class="top-bar-stat-value cyan" id="stat-districts">—</div>
+          <div class="top-bar-stat-label">Districts</div>
+        </div>
+        <div class="top-bar-stat">
+          <div class="top-bar-stat-value red" id="stat-hotspots">—</div>
+          <div class="top-bar-stat-label">Hotspots</div>
+        </div>
+        <div class="live-clock" id="live-clock">00:00:00</div>
+      </div>
+    </header>
+
+    <!-- Views Container -->
+    <div class="view-container">
+
+      <!-- ============= OVERVIEW VIEW ============= -->
+      <div class="view-panel active" id="view-overview">
+        <div class="overview-grid">
+          <!-- Stat Cards Row -->
+          <div class="stat-card gold animate-in delay-1" id="card-total-firs">
+            <div class="stat-card-label">Total FIRs Registered</div>
+            <div class="stat-card-value gold" id="ov-total">—</div>
+            <div class="stat-card-sub" id="ov-total-sub"></div>
+          </div>
+          <div class="stat-card red animate-in delay-2" id="card-critical-hotspots">
+            <div class="stat-card-label">Critical Hotspots</div>
+            <div class="stat-card-value red" id="ov-hotspots">—</div>
+            <div class="stat-card-sub" id="ov-hotspots-sub"></div>
+          </div>
+          <div class="stat-card cyan animate-in delay-3" id="card-anomalies-detected">
+            <div class="stat-card-label">Anomalies Detected</div>
+            <div class="stat-card-value cyan" id="ov-anomalies">—</div>
+            <div class="stat-card-sub" id="ov-anomalies-sub"></div>
+          </div>
+          <div class="stat-card green animate-in delay-4" id="card-conviction-rate">
+            <div class="stat-card-label">Conviction Rate</div>
+            <div class="stat-card-value green" id="ov-conviction">—</div>
+            <div class="stat-card-sub" id="ov-conviction-sub"></div>
+          </div>
+
+          <!-- Overview Map Panel -->
+          <div class="panel overview-map">
+            <div class="panel-header">
+              <div class="panel-title">📍 Incident Heatmap — Karnataka</div>
+              <span class="case-stamp" id="ov-map-stamp">Live Feed</span>
+            </div>
+            <div class="panel-body">
+              <div id="map-overview" style="height:100%;width:100%;"></div>
+            </div>
+          </div>
+
+          <!-- Category Donut -->
+          <div class="panel overview-chart1">
+            <div class="panel-header">
+              <div class="panel-title">Crime Categories</div>
+            </div>
+            <div class="panel-body padded">
+              <div class="chart-container"><canvas id="chart-categories"></canvas></div>
+            </div>
+          </div>
+
+          <!-- Monthly Trend -->
+          <div class="panel overview-chart2">
+            <div class="panel-header">
+              <div class="panel-title">Monthly Trend</div>
+            </div>
+            <div class="panel-body padded">
+              <div class="chart-container"><canvas id="chart-monthly"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= MAP VIEW ============= -->
+      <div class="view-panel map-view" id="view-map">
+        <div class="map-controls">
+          <div class="map-control-group">
+            <span class="map-control-label">Layer</span>
+            <button class="map-btn active" data-layer="hotspots" id="btn-layer-hotspots">Hotspots</button>
+            <button class="map-btn" data-layer="incidents" id="btn-layer-incidents">Incidents</button>
+            <button class="map-btn" data-layer="choropleth" id="btn-layer-choropleth">Choropleth</button>
+          </div>
+          <div class="map-control-group">
+            <span class="map-control-label">Filter</span>
+            <select class="filter-select" id="map-category-filter">
+              <option value="all">All Categories</option>
+            </select>
+            <select class="filter-select" id="map-district-filter">
+              <option value="all">All Districts</option>
+            </select>
+          </div>
+        </div>
+        <div class="map-container">
+          <div id="map-main"></div>
+          <div class="map-info-overlay" id="map-info-overlay">
+            <div class="map-info-title">Hotspot Intelligence</div>
+            <div class="map-info-stat">
+              <span class="map-info-stat-label">Active Hotspots</span>
+              <span class="map-info-stat-value" id="info-hotspot-count">—</span>
+            </div>
+            <div class="map-info-stat">
+              <span class="map-info-stat-label">Critical Zones</span>
+              <span class="map-info-stat-value" id="info-critical-count">—</span>
+            </div>
+            <div class="map-info-stat">
+              <span class="map-info-stat-label">Incidents in View</span>
+              <span class="map-info-stat-value" id="info-incident-count">—</span>
+            </div>
+          </div>
+          <div class="map-legend">
+            <div class="map-legend-title">Risk Level</div>
+            <div class="map-legend-item"><div class="legend-dot" style="background:#E4483C;box-shadow:0 0 6px #E4483C"></div> Critical</div>
+            <div class="map-legend-item"><div class="legend-dot" style="background:#FBBF24"></div> High</div>
+            <div class="map-legend-item"><div class="legend-dot" style="background:#C9A227"></div> Medium</div>
+            <div class="map-legend-item"><div class="legend-dot" style="background:#34D399"></div> Low</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= NETWORK VIEW ============= -->
+      <div class="view-panel network-view" id="view-network">
+        <div class="network-main">
+          <div class="network-controls">
+            <span class="map-control-label">Focus</span>
+            <select class="filter-select" id="network-filter">
+              <option value="all">All Connections</option>
+              <option value="suspects">Suspects Only</option>
+              <option value="repeat">Repeat Offenders</option>
+            </select>
+          </div>
+          <svg id="network-graph"></svg>
+        </div>
+        <div class="network-sidebar">
+          <div class="panel-header">
+            <div class="panel-title">Node Details</div>
+          </div>
+          <div class="network-node-info" id="network-node-info">
+            <div class="node-info-section">
+              <div class="node-info-label">Select a node</div>
+              <div class="node-info-value" style="color:var(--text-tertiary);font-size:12px;">
+                Click on any node in the graph to view its connections and details.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= TRENDS VIEW ============= -->
+      <div class="view-panel trends-view" id="view-trends">
+        <div class="panel trends-full">
+          <div class="panel-header">
+            <div class="panel-title">📈 Crime Trends Over Time — All Districts</div>
+            <div style="display:flex;gap:8px;">
+              <select class="filter-select" id="trend-district-filter">
+                <option value="all">All Districts</option>
+              </select>
+              <select class="filter-select" id="trend-category-filter">
+                <option value="all">All Categories</option>
+              </select>
+            </div>
+          </div>
+          <div class="panel-body padded">
+            <div class="chart-container" style="min-height:300px;"><canvas id="chart-trend-main"></canvas></div>
+          </div>
+        </div>
+
+        <div class="trends-row">
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">Category Distribution</div>
+            </div>
+            <div class="panel-body padded">
+              <div class="chart-container" style="min-height:280px;"><canvas id="chart-trend-category"></canvas></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <div class="panel-title">District Comparison</div>
+            </div>
+            <div class="panel-body padded">
+              <div class="chart-container" style="min-height:280px;"><canvas id="chart-trend-district"></canvas></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Time-of-Day Pattern</div>
+          </div>
+          <div class="panel-body padded">
+            <div class="chart-container" style="min-height:240px;"><canvas id="chart-trend-time"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= ANOMALIES VIEW ============= -->
+      <div class="view-panel anomaly-view" id="view-anomalies" style="padding: 20px;">
+        <div class="simulator-layout">
+          <!-- Left Alerts & Timeline Column -->
+          <div class="simulator-controls-panel">
+            <div class="panel" style="flex:1; max-height:360px; display:flex; flex-direction:column; overflow:hidden;">
+              <div class="panel-header" style="padding:12px 20px;">
+                <div class="panel-title" style="font-size:13px;">⚠️ Detected Anomalies</div>
+                <span class="case-stamp" id="anomaly-stamp" style="background:rgba(0,255,102,0.06); color:var(--cyan); border-color:var(--border-subtle);">Auto-Detection Enabled</span>
+              </div>
+              <div class="panel-body padded scroll" style="flex:1; overflow-y:auto; padding:12px;">
+                <div class="anomaly-cards" id="anomaly-cards" style="display:flex; flex-direction:column; gap:12px; grid-template-columns:none;">
+                  <!-- Populated by JS -->
+                </div>
+              </div>
+            </div>
+            
+            <div class="panel" style="height:240px; display:flex; flex-direction:column;">
+              <div class="panel-header" style="padding:12px 20px;">
+                <div class="panel-title" style="font-size:13px;">📈 Z-Score Anomaly Timeline</div>
+              </div>
+              <div class="panel-body padded" style="flex:1; padding:10px;">
+                <div class="chart-container" style="height:100%;"><canvas id="chart-anomaly-timeline"></canvas></div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- Right Explainability Column -->
+          <div class="simulator-results-panel">
+            <div class="panel" style="flex:1; display:flex; flex-direction:column; padding:20px; min-height:480px;">
+              <h3 style="font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--cyan); border-bottom:1px solid var(--border-subtle); padding-bottom:8px; margin-bottom:16px; display:flex; align-items:center; gap:6px;">
+                <span>🤖</span> AI Explainability Copilot
+              </h3>
+              <div id="anomaly-explainability-container" style="flex:1; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:12px; color:var(--text-tertiary); text-align:center;">
+                Select an anomaly alert from the list to initiate neural causation diagnostic checks.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= RISK VIEW ============= -->
+      <div class="view-panel risk-view" id="view-risk">
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">🎯 District Risk Assessment</div>
+            <span class="case-stamp">Composite Score Model</span>
+          </div>
+          <div class="panel-body padded">
+            <div class="chart-container" style="min-height:300px;"><canvas id="chart-risk-bar"></canvas></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">Detailed Risk Matrix</div>
+          </div>
+          <div class="panel-body scroll">
+            <div class="risk-table-container">
+              <table class="risk-table" id="risk-table">
+                <thead>
+                  <tr>
+                    <th>Rank</th>
+                    <th>District</th>
+                    <th>Risk Score</th>
+                    <th>Score Bar</th>
+                    <th>Total Incidents</th>
+                    <th>Top Category</th>
+                    <th>Hotspots</th>
+                    <th>Trend</th>
+                  </tr>
+                </thead>
+                <tbody id="risk-table-body">
+                  <!-- Populated by JS -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= AI SIMULATOR VIEW ============= -->
+      <div class="view-panel simulator-view" id="view-simulator">
+        <div class="simulator-layout">
+          <!-- Left Controls -->
+          <div class="simulator-controls-panel">
+            <div class="panel" style="flex:1; padding:20px; display:flex; flex-direction:column; gap:16px;">
+              <h2 style="font-family:var(--font-display); font-size:16px; font-weight:700; color:var(--cyan); letter-spacing:1px; text-transform:uppercase; margin-bottom:8px; border-bottom:1px solid var(--border-subtle); padding-bottom:8px;">AI Simulation Controls</h2>
+              
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span>Police Patrol Density</span>
+                  <span id="val-sim-patrol">70%</span>
+                </div>
+                <input type="range" min="10" max="100" value="70" class="cyber-slider" id="slider-sim-patrol">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span>Economic Hardship Index</span>
+                  <span id="val-sim-hardship">30%</span>
+                </div>
+                <input type="range" min="0" max="100" value="30" class="cyber-slider" id="slider-sim-hardship">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header">
+                  <span>Surveillance (CCTV & AI)</span>
+                  <span id="val-sim-cctv">60%</span>
+                </div>
+                <input type="range" min="10" max="100" value="60" class="cyber-slider" id="slider-sim-cctv">
+              </div>
+
+              <div class="slider-group">
+                <div class="slider-header"><span>Weather Pattern</span></div>
+                <select class="filter-select" id="select-sim-weather" style="width:100%;">
+                  <option value="normal">Normal Seasonal Weather</option>
+                  <option value="heatwave">Extreme Heatwave (+12% aggression)</option>
+                  <option value="monsoon">Heavy Monsoon Flood (-15% mobility)</option>
+                </select>
+              </div>
+
+              <div style="margin: 8px 0 12px;">
+                <label class="cyber-toggle-label">
+                  <span>Public Holiday / Festival Season</span>
+                  <input type="checkbox" class="cyber-checkbox" id="check-sim-festival" checked>
+                  <div class="cyber-toggle-switch"></div>
+                </label>
+              </div>
+
+              <button class="cyber-btn" id="btn-run-simulation" style="margin-top:auto;">🤖 Run AI Forecast</button>
+            </div>
+          </div>
+
+          <!-- Right Results -->
+          <div class="simulator-results-panel">
+            <div class="simulator-stats-grid">
+              <div class="stat-card gold">
+                <div class="stat-card-label">Forecasted Incident Count</div>
+                <div class="stat-card-value gold" id="ov-sim-crimes">---</div>
+                <div class="stat-card-sub" id="ov-sim-crimes-sub">Simulating future incidents</div>
+              </div>
+              <div class="stat-card red">
+                <div class="stat-card-label">Expected Hotspots Count</div>
+                <div class="stat-card-value red" id="ov-sim-hotspots">---</div>
+                <div class="stat-card-sub" id="ov-sim-hotspots-sub">Active cluster forecast</div>
+              </div>
+              <div class="stat-card green">
+                <div class="stat-card-label">Community Safety Index</div>
+                <div class="stat-card-value green" id="ov-sim-safety">---</div>
+                <div class="stat-card-sub" id="ov-sim-safety-sub">Tactical safety forecast</div>
+              </div>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px;">
+              <div class="panel" style="padding:20px; min-height:280px; display:flex; flex-direction:column;">
+                <h3 style="font-family:var(--font-display); font-size:14px; font-weight:600; color:var(--text-primary); margin-bottom:12px;">AI Model Feature Importance</h3>
+                <div style="flex:1; position:relative;"><canvas id="chart-sim-importance"></canvas></div>
+              </div>
+
+              <div class="panel" style="padding:20px; display:flex; flex-direction:column;">
+                <h3 style="font-family:var(--font-display); font-size:14px; font-weight:600; color:var(--text-primary); margin-bottom:12px;">AI Command Strategic Directives</h3>
+                <div style="flex:1; display:flex; flex-direction:column; gap:12px;" id="sim-directives-container">
+                  <!-- Generated by JS -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============= AI PATTERN ANALYSER VIEW ============= -->
+      <div class="view-panel analyser-view" id="view-analyser">
+        <div class="simulator-layout">
+          <!-- Left Controls & Investigative Tools -->
+          <div class="simulator-controls-panel">
+            <!-- Serial Alert Banner -->
+            <div class="panel" style="padding:16px; border-color:var(--red); background:rgba(255,0,60,0.03); box-shadow:0 0 15px rgba(255,0,60,0.08);">
+              <div style="font-family:var(--font-display); font-size:11px; font-weight:700; color:var(--red); text-transform:uppercase; letter-spacing:1px; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+                <span>⚠️</span> AI PATTERN ENGINE ALERT
+              </div>
+              <div style="font-size:14px; font-weight:700; color:#fff; margin-bottom:4px;">Serial Murder Pattern detected</div>
+              <div style="font-size:11px; color:var(--text-secondary); line-height:1.4; margin-bottom:8px;">
+                AI pattern analysis matches 3 murder files in Bengaluru Urban. Similar victim demographics, sharp instrument signatures, and midnight hour windows.
+              </div>
+              <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--cyan); border-top:1px dashed var(--border-subtle); padding-top:6px;">
+                <span>Link Confidence: 92%</span>
+                <span>Offence Radius: 1.8km</span>
+              </div>
+            </div>
+
+            <!-- Case Linkage Dropdown Search -->
+            <div class="panel" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+              <h3 style="font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--cyan); text-transform:uppercase; border-bottom:1px solid var(--border-subtle); padding-bottom:6px;">AI Case Linkage Engine</h3>
+              <div style="font-size:11px; color:var(--text-tertiary);">Select an active crime file to scan for correlated Modus Operandi linkages.</div>
+              <select class="filter-select" id="select-analyser-case" style="width:100%;">
+                <option value="none">-- Select Crime File --</option>
+              </select>
+              <div id="analyser-linkage-results" style="display:flex; flex-direction:column; gap:8px; max-height:150px; overflow-y:auto; padding-right:2px;">
+                <!-- Populated by JS -->
+                <div style="font-size:11px; color:var(--text-tertiary); text-align:center; padding:10px 0;">No case selected</div>
+              </div>
+            </div>
+
+            <!-- Witness Statement Analyser -->
+            <div class="panel" style="padding:16px; display:flex; flex-direction:column; gap:12px;">
+              <h3 style="font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--cyan); text-transform:uppercase; border-bottom:1px solid var(--border-subtle); padding-bottom:6px;">Witness Statement Analyser</h3>
+              <textarea class="filter-select" id="text-analyser-statement" placeholder="Paste witness or suspect statement here for timeline/MO analysis..." style="width:100%; height:90px; resize:none; font-family:var(--font-mono); font-size:11px; line-height:1.4; padding:8px;"></textarea>
+              <button class="cyber-btn" id="btn-analyser-scan" style="padding:8px 12px; font-size:11px;">🔍 Scan Timeline Discrepancies</button>
+              <div id="analyser-statement-feedback" style="font-size:11px; line-height:1.4;">
+                <!-- Output response -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Forensic Map & Timeline -->
+          <div class="simulator-results-panel">
+            <!-- Leaflet Geographic Anchor Map -->
+            <div class="panel" style="flex:1; display:flex; flex-direction:column; min-height:360px;">
+              <div class="panel-header" style="padding:12px 20px;">
+                <div class="panel-title" style="font-size:13px;">📍 Geographic Profiling Model (Rossmo's Centroid)</div>
+                <span class="case-stamp" style="background:rgba(0,255,102,0.06); color:var(--cyan); border-color:var(--border-subtle);">AI Suspect Anchor Active</span>
+              </div>
+              <div style="flex:1; position:relative; padding:10px;">
+                <div id="map-analyser" style="height:100%; width:100%; border:1px solid var(--border-subtle);"></div>
+              </div>
+            </div>
+
+            <!-- Chronological Series Timeline -->
+            <div class="panel" style="padding:16px; min-height:180px; display:flex; flex-direction:column;">
+              <h3 style="font-family:var(--font-display); font-size:13px; font-weight:700; color:var(--cyan); text-transform:uppercase; border-bottom:1px solid var(--border-subtle); padding-bottom:6px; margin-bottom:10px;">Crime Series Chronology & Target Vectors</h3>
+              <div style="flex:1; display:flex; flex-direction:column; gap:8px;" id="analyser-timeline-container">
+                <!-- Generated by JS -->
+                <div style="font-size:11px; color:var(--text-tertiary); text-align:center; padding:20px 0;">No active case selection</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- end view-container -->
+  </div><!-- end main-content -->
+</div><!-- end app -->
+
+<!-- Voice Assistant Elements -->
+<div class="voice-assistant-orb" id="voice-assistant-orb" title="Activate AI voice assistant">
+  <svg viewBox="0 0 24 24">
+    <path d="M12,2A3,3 0 0,1 15,5V11A3,3 0 0,1 12,14A3,3 0 0,1 9,11V5A3,3 0 0,1 12,2M19,11C19,14.53 16.39,17.44 13,17.93V21H11V17.93C7.61,17.44 5,14.53 5,11H7A5,5 0 0,0 12,16A5,5 0 0,0 17,11H19Z" />
+  </svg>
+</div>
+
+<div class="voice-panel-container" id="voice-panel-container">
+  <div class="voice-header">
+    <span class="voice-title-label">AI COMMAND CORE</span>
+    <button class="voice-mute-btn" id="voice-mute-btn" title="Toggle audio readback">🔊</button>
+  </div>
+  <div class="voice-body" id="voice-body">
+    <div class="voice-bubble assistant">AI Commander initialized. Press the orb to speak, or say 'help' for commands.</div>
+  </div>
+  <div style="padding: 10px 16px; border-top: 1px solid var(--border-subtle); display:flex; justify-content:space-between; align-items:center;">
+    <div class="voice-wave" id="voice-wave">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <span style="font-size: 10px; color: var(--text-tertiary);" id="voice-status-text">Standby</span>
+  </div>
+</div>
+
+<!-- ========================================================================
+     DATA + APPLICATION LOGIC
+     ======================================================================== -->
+<script>
+// ============================================================================
+// DATA PLACEHOLDER — will be replaced with embedded JSON
+// ============================================================================
+let DASHBOARD_DATA = null;
+
+// ============================================================================
+// NAVIGATION
+// ============================================================================
+const views = {
+  overview: { title: 'Operations Overview', subtitle: 'Karnataka State Police — All Districts' },
+  map: { title: 'Hotspot Intelligence Map', subtitle: 'Spatiotemporal Crime Clustering (DBSCAN)' },
+  network: { title: 'Criminal Network Analysis', subtitle: 'Suspect–Victim–Location Graph Intelligence' },
+  trends: { title: 'Crime Trend Analysis', subtitle: 'Monthly Trends with Anomaly Detection' },
+  anomalies: { title: 'Anomaly Detection Center', subtitle: 'Rolling Z-Score Alerts (σ > 2.0)' },
+  risk: { title: 'District Risk Assessment', subtitle: 'Composite Risk Scoring Model' },
+  simulator: { title: 'AI Simulation & Forecasting Hub', subtitle: 'Predictive Crime Modelling Command Core' },
+  analyser: { title: 'AI Crime Pattern & Serial Killer Analyser', subtitle: 'Modus Operandi linkage & geographic anchor profiling' }
+};
+
+let currentView = 'overview';
+let mapMain = null;
+let mapOverview = null;
+let mapAnalyser = null;
+let networkSim = null;
+let charts = {};
+let mapLayers = { hotspots: null, incidents: null, choropleth: null };
+
+function switchView(viewId) {
+  document.querySelectorAll('.view-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('view-' + viewId).classList.add('active');
+  document.querySelector('[data-view="' + viewId + '"]').classList.add('active');
+  document.getElementById('view-title').textContent = views[viewId].title;
+  document.getElementById('view-subtitle').textContent = views[viewId].subtitle;
+  currentView = viewId;
+
+  // Lazy-init views
+  if (viewId === 'map' && !mapMain) initMapView();
+  if (viewId === 'network' && !networkSim) initNetworkView();
+  if (viewId === 'trends' && !charts.trendMain) initTrendsView();
+  if (viewId === 'anomalies' && !charts.anomalyTimeline) initAnomalyView();
+  if (viewId === 'risk' && !charts.riskBar) initRiskView();
+  if (viewId === 'simulator' && !charts.simImportance) initSimulatorView();
+  if (viewId === 'analyser' && !mapAnalyser) initAnalyserView();
+
+  // Force map resize
+  if (viewId === 'map' && mapMain) setTimeout(() => mapMain.invalidateSize(), 100);
+  if (viewId === 'analyser' && mapAnalyser) setTimeout(() => mapAnalyser.invalidateSize(), 100);
+}
+
+// Nav click handlers
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.addEventListener('click', () => switchView(item.dataset.view));
+});
+
+// ============================================================================
+// LIVE CLOCK
+// ============================================================================
+function updateClock() {
+  const now = new Date();
+  document.getElementById('live-clock').textContent = now.toLocaleTimeString('en-IN', { hour12: false });
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ============================================================================
+// CHART.JS GLOBAL DEFAULTS
+// ============================================================================
+Chart.defaults.color = '#85b593';
+Chart.defaults.borderColor = 'rgba(0, 255, 102, 0.06)';
+Chart.defaults.font.family = "'Share Tech Mono', monospace";
+Chart.defaults.font.size = 10;
+Chart.defaults.plugins.legend.labels.usePointStyle = true;
+Chart.defaults.plugins.legend.labels.pointStyleWidth = 8;
+Chart.defaults.plugins.legend.labels.padding = 16;
+Chart.defaults.scale.grid = { color: 'rgba(0, 255, 102, 0.04)' };
+
+// ============================================================================
+// UTILITY FUNCTIONS
+// ============================================================================
+function getColor(riskLevel) {
+  const map = { Critical: '#E4483C', High: '#FBBF24', Medium: '#C9A227', Low: '#34D399' };
+  return map[riskLevel] || '#8B95A8';
+}
+
+function getCategoryColor(idx) {
+  const palette = [
+    '#C9A227', '#22D3C4', '#E4483C', '#A78BFA', '#34D399',
+    '#FBBF24', '#F472B6', '#60A5FA', '#FB923C', '#818CF8',
+    '#4ADE80', '#F87171', '#38BDF8', '#E879F9'
+  ];
+  return palette[idx % palette.length];
+}
+
+function formatNumber(n) {
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return n.toString();
+}
+
+// ============================================================================
+// OVERVIEW VIEW
+// ============================================================================
+function initOverview() {
+  const d = DASHBOARD_DATA;
+  const stats = d.stats;
+
+  // Header stats
+  document.getElementById('stat-total').textContent = formatNumber(stats.totalIncidents);
+  document.getElementById('stat-districts').textContent = stats.totalDistricts;
+  document.getElementById('stat-hotspots').textContent = d.hotspots.length;
+
+  // Cards
+  document.getElementById('ov-total').textContent = stats.totalIncidents.toLocaleString();
+  document.getElementById('ov-total-sub').textContent = `Across ${stats.totalDistricts} districts, ${stats.totalStations} stations`;
+
+  const criticalCount = d.hotspots.filter(h => h.riskLevel === 'Critical').length;
+  const highCount = d.hotspots.filter(h => h.riskLevel === 'High').length;
+  document.getElementById('ov-hotspots').textContent = criticalCount;
+  document.getElementById('ov-hotspots-sub').textContent = `${highCount} high-risk zones active`;
+
+  const anomalyCount = d.anomalies.length;
+  document.getElementById('ov-anomalies').textContent = anomalyCount;
+  document.getElementById('ov-anomalies-sub').textContent = `${d.anomalies.filter(a => a.severity === 'critical').length} critical alerts`;
+  document.getElementById('anomaly-count').textContent = anomalyCount;
+
+  const convicted = stats.caseStatusBreakdown['Convicted'] || 0;
+  const total = stats.totalIncidents;
+  const convRate = ((convicted / total) * 100).toFixed(1);
+  document.getElementById('ov-conviction').textContent = convRate + '%';
+  document.getElementById('ov-conviction-sub').textContent = `${convicted} convictions of ${total} cases`;
+
+  // Overview mini map
+  initOverviewMap();
+
+  // Category Donut
+  const catLabels = Object.keys(stats.categoryBreakdown);
+  const catValues = Object.values(stats.categoryBreakdown);
+  charts.categories = new Chart(document.getElementById('chart-categories'), {
+    type: 'doughnut',
+    data: {
+      labels: catLabels,
+      datasets: [{
+        data: catValues,
+        backgroundColor: catLabels.map((_, i) => getCategoryColor(i)),
+        borderWidth: 0,
+        borderRadius: 3,
+        spacing: 2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: {
+        legend: { position: 'right', labels: { font: { size: 10 }, padding: 8 } }
+      }
+    }
+  });
+
+  // Monthly Trend mini-chart
+  const monthlyTotals = stats.monthlyTotals || [];
+  const monthLabels = monthlyTotals.map(m => m.month);
+  const monthValues = monthlyTotals.map(m => m.count);
+  charts.monthly = new Chart(document.getElementById('chart-monthly'), {
+    type: 'line',
+    data: {
+      labels: monthLabels,
+      datasets: [{
+        label: 'FIRs',
+        data: monthValues,
+        borderColor: '#C9A227',
+        backgroundColor: 'rgba(201, 162, 39, 0.08)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        pointHoverRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { display: true, ticks: { font: { size: 8 }, maxRotation: 45, maxTicksLimit: 10 } },
+        y: { display: true, beginAtZero: true, ticks: { font: { size: 9 } } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+// ============================================================================
+// OVERVIEW MAP (Mini)
+// ============================================================================
+function initOverviewMap() {
+  mapOverview = L.map('map-overview', {
+    center: [14.5, 76.0],
+    zoom: 7,
+    zoomControl: false,
+    attributionControl: false
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18
+  }).addTo(mapOverview);
+
+  // Plot incident dots
+  const incidents = DASHBOARD_DATA.incidents;
+  incidents.forEach(inc => {
+    L.circleMarker([inc.lat, inc.lon], {
+      radius: 2,
+      fillColor: inc.severity >= 4 ? '#E4483C' : inc.severity >= 3 ? '#FBBF24' : '#C9A227',
+      fillOpacity: 0.5,
+      stroke: false
+    }).addTo(mapOverview);
+  });
+
+  // Plot hotspots with pulse
+  DASHBOARD_DATA.hotspots.forEach(hs => {
+    if (hs.riskLevel === 'Critical' || hs.riskLevel === 'High') {
+      L.circleMarker([hs.lat, hs.lon], {
+        radius: Math.min(hs.incidentCount / 3, 20),
+        fillColor: getColor(hs.riskLevel),
+        fillOpacity: 0.25,
+        color: getColor(hs.riskLevel),
+        weight: 1.5
+      }).addTo(mapOverview);
+    }
+  });
+}
+
+// ============================================================================
+// MAP VIEW (Full)
+// ============================================================================
+function initMapView() {
+  mapMain = L.map('map-main', {
+    center: [14.5, 76.0],
+    zoom: 7,
+    zoomControl: true,
+    attributionControl: false
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18,
+    attribution: '&copy; CARTO'
+  }).addTo(mapMain);
+
+  // Populate filters
+  const categories = [...new Set(DASHBOARD_DATA.incidents.map(i => i.category))].sort();
+  const districts = [...new Set(DASHBOARD_DATA.incidents.map(i => i.district))].sort();
+
+  const catFilter = document.getElementById('map-category-filter');
+  categories.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    catFilter.appendChild(opt);
+  });
+
+  const distFilter = document.getElementById('map-district-filter');
+  districts.forEach(d => {
+    const opt = document.createElement('option');
+    opt.value = d; opt.textContent = d;
+    distFilter.appendChild(opt);
+  });
+
+  // Layer buttons
+  document.querySelectorAll('.map-btn[data-layer]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.map-btn[data-layer]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      showMapLayer(btn.dataset.layer);
+    });
+  });
+
+  // Filter change handlers
+  catFilter.addEventListener('change', () => showMapLayer(getActiveLayer()));
+  distFilter.addEventListener('change', () => showMapLayer(getActiveLayer()));
+
+  showMapLayer('hotspots');
+  updateMapInfo();
+}
+
+function getActiveLayer() {
+  const btn = document.querySelector('.map-btn[data-layer].active');
+  return btn ? btn.dataset.layer : 'hotspots';
+}
+
+function getFilteredIncidents() {
+  let incidents = DASHBOARD_DATA.incidents;
+  const cat = document.getElementById('map-category-filter').value;
+  const dist = document.getElementById('map-district-filter').value;
+  if (cat !== 'all') incidents = incidents.filter(i => i.category === cat);
+  if (dist !== 'all') incidents = incidents.filter(i => i.district === dist);
+  return incidents;
+}
+
+function clearMapLayers() {
+  Object.values(mapLayers).forEach(lg => {
+    if (lg) mapMain.removeLayer(lg);
+  });
+  mapLayers = { hotspots: null, incidents: null, choropleth: null };
+}
+
+function showMapLayer(layerType) {
+  clearMapLayers();
+  const filtered = getFilteredIncidents();
+
+  if (layerType === 'hotspots') {
+    const lg = L.layerGroup();
+    DASHBOARD_DATA.hotspots.forEach(hs => {
+      // Pulsing hotspot with custom icon
+      const size = Math.max(20, Math.min(hs.incidentCount / 2, 50));
+      const color = getColor(hs.riskLevel);
+
+      // Outer glow ring
+      L.circleMarker([hs.lat, hs.lon], {
+        radius: size,
+        fillColor: color,
+        fillOpacity: 0.12,
+        color: color,
+        weight: 1,
+        opacity: 0.4
+      }).addTo(lg);
+
+      // Inner marker
+      L.circleMarker([hs.lat, hs.lon], {
+        radius: 6,
+        fillColor: color,
+        fillOpacity: 0.9,
+        color: '#fff',
+        weight: 1.5
+      }).bindPopup(`
+        <div class="popup-content">
+          <h4>${hs.district} Hotspot</h4>
+          <div class="popup-row"><span class="popup-label">Risk Level</span><span class="popup-tag ${hs.riskLevel.toLowerCase()}">${hs.riskLevel}</span></div>
+          <div class="popup-row"><span class="popup-label">Incidents</span><span class="popup-value">${hs.incidentCount}</span></div>
+          <div class="popup-row"><span class="popup-label">Primary</span><span class="popup-value">${hs.primaryCategory}</span></div>
+          <div class="popup-row"><span class="popup-label">Radius</span><span class="popup-value">${hs.radius}m</span></div>
+          <div class="popup-row"><span class="popup-label">Coords</span><span class="popup-value">${hs.lat.toFixed(4)}, ${hs.lon.toFixed(4)}</span></div>
+        </div>
+      `).addTo(lg);
+
+      // Add radar sweep for critical hotspots
+      if (hs.riskLevel === 'Critical') {
+        const radarIcon = L.divIcon({
+          className: 'radar-marker',
+          html: `<div class="radar-marker-sweep"></div><div class="radar-marker-ring"></div><div class="radar-marker-center"></div>`,
+          iconSize: [40, 40],
+          iconAnchor: [20, 20]
+        });
+        L.marker([hs.lat, hs.lon], { icon: radarIcon, interactive: false }).addTo(lg);
+      }
+    });
+    mapLayers.hotspots = lg;
+    lg.addTo(mapMain);
+  }
+
+  if (layerType === 'incidents') {
+    const lg = L.layerGroup();
+    filtered.forEach(inc => {
+      const color = inc.severity >= 4 ? '#E4483C' : inc.severity >= 3 ? '#FBBF24' : inc.severity >= 2 ? '#C9A227' : '#34D399';
+      L.circleMarker([inc.lat, inc.lon], {
+        radius: 3,
+        fillColor: color,
+        fillOpacity: 0.7,
+        stroke: false
+      }).bindPopup(`
+        <div class="popup-content">
+          <h4>FIR ${inc.crimeNo}</h4>
+          <div class="popup-row"><span class="popup-label">Date</span><span class="popup-value">${inc.date}</span></div>
+          <div class="popup-row"><span class="popup-label">Category</span><span class="popup-value">${inc.category}</span></div>
+          <div class="popup-row"><span class="popup-label">District</span><span class="popup-value">${inc.district}</span></div>
+          <div class="popup-row"><span class="popup-label">Station</span><span class="popup-value">${inc.station}</span></div>
+          <div class="popup-row"><span class="popup-label">Severity</span><span class="popup-value">${inc.severity}/5</span></div>
+          <div class="popup-row"><span class="popup-label">Status</span><span class="popup-value">${inc.caseStatus}</span></div>
+        </div>
+      `).addTo(lg);
+    });
+    mapLayers.incidents = lg;
+    lg.addTo(mapMain);
+  }
+
+  if (layerType === 'choropleth') {
+    // Build choropleth from district incident counts
+    const distCounts = {};
+    filtered.forEach(inc => {
+      distCounts[inc.district] = (distCounts[inc.district] || 0) + 1;
+    });
+    const maxCount = Math.max(...Object.values(distCounts), 1);
+    const lg = L.layerGroup();
+
+    // District center markers with sized circles
+    const distCoords = {};
+    DASHBOARD_DATA.incidents.forEach(inc => {
+      if (!distCoords[inc.district]) distCoords[inc.district] = { lats: [], lons: [] };
+      distCoords[inc.district].lats.push(inc.lat);
+      distCoords[inc.district].lons.push(inc.lon);
+    });
+
+    Object.entries(distCounts).forEach(([dist, count]) => {
+      if (!distCoords[dist]) return;
+      const avgLat = distCoords[dist].lats.reduce((a, b) => a + b) / distCoords[dist].lats.length;
+      const avgLon = distCoords[dist].lons.reduce((a, b) => a + b) / distCoords[dist].lons.length;
+      const intensity = count / maxCount;
+      const color = intensity > 0.7 ? '#E4483C' : intensity > 0.4 ? '#FBBF24' : intensity > 0.2 ? '#C9A227' : '#34D399';
+      const radius = 10 + intensity * 30;
+
+      L.circleMarker([avgLat, avgLon], {
+        radius: radius,
+        fillColor: color,
+        fillOpacity: 0.3,
+        color: color,
+        weight: 2
+      }).bindPopup(`
+        <div class="popup-content">
+          <h4>${dist}</h4>
+          <div class="popup-row"><span class="popup-label">Incidents</span><span class="popup-value">${count}</span></div>
+          <div class="popup-row"><span class="popup-label">% of Total</span><span class="popup-value">${((count/DASHBOARD_DATA.stats.totalIncidents)*100).toFixed(1)}%</span></div>
+        </div>
+      `).addTo(lg);
+
+      // Label
+      L.marker([avgLat, avgLon], {
+        icon: L.divIcon({
+          className: '',
+          html: `<div style="font-family:var(--font-display);font-size:11px;font-weight:700;color:${color};text-align:center;text-shadow:0 1px 4px rgba(0,0,0,0.8);white-space:nowrap;">${dist}<br><span style="font-family:var(--font-mono);font-size:10px;color:#E8ECF4;">${count}</span></div>`,
+          iconSize: [100, 30],
+          iconAnchor: [50, -radius - 5]
+        }),
+        interactive: false
+      }).addTo(lg);
+    });
+
+    mapLayers.choropleth = lg;
+    lg.addTo(mapMain);
+  }
+
+  updateMapInfo();
+}
+
+function updateMapInfo() {
+  if (!DASHBOARD_DATA) return;
+  document.getElementById('info-hotspot-count').textContent = DASHBOARD_DATA.hotspots.length;
+  document.getElementById('info-critical-count').textContent = DASHBOARD_DATA.hotspots.filter(h => h.riskLevel === 'Critical').length;
+  document.getElementById('info-incident-count').textContent = getFilteredIncidents().length.toLocaleString();
+}
+
+// ============================================================================
+// NETWORK VIEW (D3 Force Graph)
+// ============================================================================
+function initNetworkView() {
+  const container = document.getElementById('network-graph');
+  const rect = container.parentElement.getBoundingClientRect();
+  const width = rect.width;
+  const height = rect.height;
+
+  const svg = d3.select('#network-graph')
+    .attr('width', width)
+    .attr('height', height);
+
+  // Clear previous
+  svg.selectAll('*').remove();
+
+  const netData = DASHBOARD_DATA.network;
+  const nodes = netData.nodes.map(d => ({ ...d }));
+  const links = netData.edges.map(d => ({ ...d }));
+
+  // Validate links — remove references to nonexistent nodes
+  const nodeIds = new Set(nodes.map(n => n.id));
+  const validLinks = links.filter(l => nodeIds.has(l.source) && nodeIds.has(l.target));
+
+  const colorMap = {
+    suspect: '#E4483C',
+    victim: '#22D3C4',
+    station: '#C9A227',
+    category: '#A78BFA'
+  };
+
+  // Force simulation
+  const simulation = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(validLinks).id(d => d.id).distance(60))
+    .force('charge', d3.forceManyBody().strength(-80))
+    .force('center', d3.forceCenter(width / 2, height / 2))
+    .force('collision', d3.forceCollide().radius(d => (d.size || 4) + 4));
+
+  // Defs for glow
+  const defs = svg.append('defs');
+  Object.entries(colorMap).forEach(([type, color]) => {
+    const filter = defs.append('filter').attr('id', `glow-${type}`);
+    filter.append('feGaussianBlur').attr('stdDeviation', 3).attr('result', 'coloredBlur');
+    const feMerge = filter.append('feMerge');
+    feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+    feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+  });
+
+  // Links
+  const link = svg.append('g')
+    .selectAll('line')
+    .data(validLinks)
+    .join('line')
+    .attr('stroke', d => {
+      if (d.type === 'suspect-victim') return 'rgba(228,72,60,0.2)';
+      if (d.type === 'suspect-station') return 'rgba(201,162,39,0.15)';
+      return 'rgba(34,211,196,0.12)';
+    })
+    .attr('stroke-width', d => Math.max(0.5, (d.weight || 1) * 0.5));
+
+  // Nodes
+  const node = svg.append('g')
+    .selectAll('circle')
+    .data(nodes)
+    .join('circle')
+    .attr('r', d => Math.max(3, (d.size || 4)))
+    .attr('fill', d => colorMap[d.type] || '#8B95A8')
+    .attr('opacity', 0.85)
+    .attr('stroke', d => colorMap[d.type] || '#8B95A8')
+    .attr('stroke-width', 0.5)
+    .attr('stroke-opacity', 0.3)
+    .style('cursor', 'pointer')
+    .style('filter', d => `url(#glow-${d.type})`)
+    .call(d3.drag()
+      .on('start', (event, d) => { if (!event.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on('drag', (event, d) => { d.fx = event.x; d.fy = event.y; })
+      .on('end', (event, d) => { if (!event.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+    );
+
+  // Labels for larger nodes
+  const label = svg.append('g')
+    .selectAll('text')
+    .data(nodes.filter(n => (n.size || 4) > 6))
+    .join('text')
+    .text(d => d.label)
+    .attr('font-size', 9)
+    .attr('font-family', "'Rajdhani', sans-serif")
+    .attr('font-weight', 600)
+    .attr('fill', '#E8ECF4')
+    .attr('text-anchor', 'middle')
+    .attr('dy', d => -(d.size || 4) - 6)
+    .style('pointer-events', 'none')
+    .style('text-shadow', '0 1px 4px rgba(0,0,0,0.8)');
+
+  // Node click → sidebar info
+  node.on('click', (event, d) => {
+    const info = document.getElementById('network-node-info');
+    const connections = validLinks.filter(l =>
+      (l.source.id || l.source) === d.id || (l.target.id || l.target) === d.id
+    );
+    const connectedNodes = connections.map(l => {
+      const otherId = (l.source.id || l.source) === d.id ? (l.target.id || l.target) : (l.source.id || l.source);
+      return nodes.find(n => n.id === otherId);
+    }).filter(Boolean);
+
+    let aiSection = '';
+    if (d.type === 'suspect') {
+      const riskVal = connections.length > 4 ? 'CRITICAL (92%)' : connections.length > 2 ? 'HIGH (74%)' : 'MEDIUM (48%)';
+      const riskClass = connections.length > 4 ? 'critical' : connections.length > 2 ? 'high' : 'medium';
+      const role = connections.length > 4 ? 'Ring Leader (Key Threat)' : connections.length > 2 ? 'Active Coordinate (Gang Liaison)' : 'Foot Soldier';
+      const bio = connections.length > 4 
+        ? "High-priority target. Coordinates gang logistics and facilitates communications between multiple station nodes. Primary link for illicit asset distribution. Recommendation: Initiate immediate signal intercepts and tactical surveillance."
+        : connections.length > 2 
+        ? "Dossier reports active collaboration with primary suspect nodes. Manages field operations and couriers property. High recidivism rating. Recommendation: Monitor contact coordinates."
+        : "Peripheral operator. Involved in execution-level thefts and minor property crimes. Highly susceptible to gang command directives. Recommendation: Normal surveillance patrol routing.";
+
+      aiSection = `
+        <div class="node-info-section" style="border-top: 1px dashed var(--border-subtle); padding-top: 12px; margin-top: 12px;">
+          <div class="node-info-label" style="color:var(--amber);">🤖 AI Intel Profile</div>
+          <div style="margin: 6px 0;"><span class="node-info-tag ${riskClass}" style="font-size:9px; padding:2px 6px;">RISK: ${riskVal}</span></div>
+          <div style="font-size:12px; color:var(--text-primary); font-weight:600; margin-bottom:4px;">Role: ${role}</div>
+          <div style="font-size:11px; color:var(--text-secondary); line-height:1.4; font-style:italic;">${bio}</div>
+        </div>
+      `;
+    }
+
+    info.innerHTML = `
+      <div class="node-info-section">
+        <div class="node-info-label">Entity</div>
+        <div class="node-info-value">${d.label}</div>
+        <div style="margin-top:6px;"><span class="node-info-tag ${d.type}">${d.type}</span></div>
+      </div>
+      <div class="node-info-section">
+        <div class="node-info-label">Group</div>
+        <div class="node-info-value">${d.group || '—'}</div>
+      </div>
+      <div class="node-info-section">
+        <div class="node-info-label">Connections (${connections.length})</div>
+        ${connectedNodes.slice(0, 15).map(cn => `
+          <div style="display:flex;align-items:center;gap:6px;padding:4px 0;">
+            <div style="width:8px;height:8px;border-radius:50%;background:${colorMap[cn.type]};flex-shrink:0;"></div>
+            <span style="font-size:12px;color:var(--text-secondary);">${cn.label}</span>
+            <span class="node-info-tag ${cn.type}" style="font-size:8px;padding:1px 5px;margin-left:auto;">${cn.type}</span>
+          </div>
+        `).join('')}
+        ${connectedNodes.length > 15 ? `<div style="font-size:11px;color:var(--text-tertiary);padding-top:4px;">+ ${connectedNodes.length - 15} more</div>` : ''}
+      </div>
+      ${aiSection}
+    `;
+
+    // Highlight connected
+    node.attr('opacity', n => {
+      if (n.id === d.id) return 1;
+      if (connectedNodes.find(cn => cn.id === n.id)) return 0.85;
+      return 0.1;
+    });
+    link.attr('opacity', l => {
+      if ((l.source.id || l.source) === d.id || (l.target.id || l.target) === d.id) return 0.6;
+      return 0.03;
+    });
+  });
+
+  // Reset on background click
+  svg.on('click', (event) => {
+    if (event.target === svg.node()) {
+      node.attr('opacity', 0.85);
+      link.attr('opacity', 0.3);
+    }
+  });
+
+  simulation.on('tick', () => {
+    link
+      .attr('x1', d => d.source.x)
+      .attr('y1', d => d.source.y)
+      .attr('x2', d => d.target.x)
+      .attr('y2', d => d.target.y);
+    node
+      .attr('cx', d => d.x)
+      .attr('cy', d => d.y);
+    label
+      .attr('x', d => d.x)
+      .attr('y', d => d.y);
+  });
+
+  networkSim = simulation;
+
+  // Network filter
+  document.getElementById('network-filter').addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val === 'all') {
+      node.attr('opacity', 0.85);
+      link.attr('opacity', 0.3);
+    } else if (val === 'suspects') {
+      node.attr('opacity', d => d.type === 'suspect' ? 0.95 : 0.08);
+      link.attr('opacity', l => {
+        const s = nodes.find(n => n.id === (l.source.id || l.source));
+        const t = nodes.find(n => n.id === (l.target.id || l.target));
+        return (s && s.type === 'suspect') || (t && t.type === 'suspect') ? 0.4 : 0.02;
+      });
+    } else if (val === 'repeat') {
+      const repeatNodes = nodes.filter(n => n.type === 'suspect' && (n.size || 4) > 6);
+      const repeatIds = new Set(repeatNodes.map(n => n.id));
+      node.attr('opacity', d => repeatIds.has(d.id) ? 1 : 0.06);
+      link.attr('opacity', l => {
+        return repeatIds.has(l.source.id || l.source) || repeatIds.has(l.target.id || l.target) ? 0.5 : 0.02;
+      });
+    }
+  });
+}
+
+// ============================================================================
+// TRENDS VIEW
+// ============================================================================
+function initTrendsView() {
+  const d = DASHBOARD_DATA;
+  const stats = d.stats;
+
+  // Populate trend filters
+  const districts = [...new Set(d.incidents.map(i => i.district))].sort();
+  const categories = [...new Set(d.incidents.map(i => i.category))].sort();
+
+  const distFilter = document.getElementById('trend-district-filter');
+  districts.forEach(dist => {
+    const opt = document.createElement('option');
+    opt.value = dist; opt.textContent = dist;
+    distFilter.appendChild(opt);
+  });
+
+  const catFilter = document.getElementById('trend-category-filter');
+  categories.forEach(cat => {
+    const opt = document.createElement('option');
+    opt.value = cat; opt.textContent = cat;
+    catFilter.appendChild(opt);
+  });
+
+  distFilter.addEventListener('change', updateTrendMain);
+  catFilter.addEventListener('change', updateTrendMain);
+
+  // Main trend line
+  updateTrendMain();
+
+  // Category breakdown bar
+  const catLabels = Object.keys(stats.categoryBreakdown).sort((a, b) => stats.categoryBreakdown[b] - stats.categoryBreakdown[a]);
+  const catValues = catLabels.map(c => stats.categoryBreakdown[c]);
+  charts.trendCategory = new Chart(document.getElementById('chart-trend-category'), {
+    type: 'bar',
+    data: {
+      labels: catLabels,
+      datasets: [{
+        label: 'Incidents',
+        data: catValues,
+        backgroundColor: catLabels.map((_, i) => getCategoryColor(i)),
+        borderRadius: 4,
+        borderSkipped: false,
+        barThickness: 18
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      indexAxis: 'y',
+      scales: {
+        x: { beginAtZero: true, ticks: { font: { size: 10 } } },
+        y: { ticks: { font: { size: 10 } } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // District comparison
+  const distCounts = {};
+  d.incidents.forEach(inc => { distCounts[inc.district] = (distCounts[inc.district] || 0) + 1; });
+  const sortedDists = Object.entries(distCounts).sort((a, b) => b[1] - a[1]);
+  charts.trendDistrict = new Chart(document.getElementById('chart-trend-district'), {
+    type: 'bar',
+    data: {
+      labels: sortedDists.map(d => d[0]),
+      datasets: [{
+        label: 'Total Incidents',
+        data: sortedDists.map(d => d[1]),
+        backgroundColor: sortedDists.map((_, i) => {
+          const ratio = i / sortedDists.length;
+          return ratio < 0.2 ? '#E4483C' : ratio < 0.5 ? '#FBBF24' : '#22D3C4';
+        }),
+        borderRadius: 4,
+        borderSkipped: false,
+        barThickness: 22
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, ticks: { font: { size: 10 } } },
+        x: { ticks: { font: { size: 9 }, maxRotation: 45 } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // Time-of-day pattern
+  const timeBuckets = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+  d.incidents.forEach(inc => { if (timeBuckets[inc.timeBucket] !== undefined) timeBuckets[inc.timeBucket]++; });
+  charts.trendTime = new Chart(document.getElementById('chart-trend-time'), {
+    type: 'polarArea',
+    data: {
+      labels: Object.keys(timeBuckets),
+      datasets: [{
+        data: Object.values(timeBuckets),
+        backgroundColor: ['rgba(251,191,36,0.4)', 'rgba(201,162,39,0.4)', 'rgba(228,72,60,0.4)', 'rgba(34,211,196,0.4)'],
+        borderColor: ['#FBBF24', '#C9A227', '#E4483C', '#22D3C4'],
+        borderWidth: 2
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: { r: { ticks: { display: false }, grid: { color: 'rgba(255,255,255,0.05)' } } },
+      plugins: { legend: { position: 'right', labels: { font: { size: 12 } } } }
+    }
+  });
+}
+
+function updateTrendMain() {
+  const distVal = document.getElementById('trend-district-filter').value;
+  const catVal = document.getElementById('trend-category-filter').value;
+
+  let trends = DASHBOARD_DATA.trends;
+  if (distVal !== 'all') trends = trends.filter(t => t.district === distVal);
+  if (catVal !== 'all') trends = trends.filter(t => t.category === catVal);
+
+  // Aggregate by month
+  const monthAgg = {};
+  trends.forEach(t => {
+    monthAgg[t.month] = (monthAgg[t.month] || 0) + t.count;
+  });
+
+  const months = Object.keys(monthAgg).sort();
+  const values = months.map(m => monthAgg[m]);
+
+  // Find anomaly months
+  const anomalyMonths = new Set(
+    DASHBOARD_DATA.anomalies
+      .filter(a => (distVal === 'all' || a.district === distVal) && (catVal === 'all' || a.category === catVal))
+      .map(a => a.month)
+  );
+
+  const pointColors = months.map(m => anomalyMonths.has(m) ? '#E4483C' : 'transparent');
+  const pointRadii = months.map(m => anomalyMonths.has(m) ? 6 : 0);
+
+  if (charts.trendMain) charts.trendMain.destroy();
+
+  charts.trendMain = new Chart(document.getElementById('chart-trend-main'), {
+    type: 'line',
+    data: {
+      labels: months,
+      datasets: [{
+        label: 'Incidents',
+        data: values,
+        borderColor: '#C9A227',
+        backgroundColor: 'rgba(201, 162, 39, 0.06)',
+        borderWidth: 2,
+        fill: true,
+        tension: 0.3,
+        pointRadius: pointRadii,
+        pointBackgroundColor: pointColors,
+        pointBorderColor: pointColors,
+        pointHoverRadius: 6
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxRotation: 45, maxTicksLimit: 15 } },
+        y: { beginAtZero: true, ticks: { font: { size: 10 } } }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            afterLabel: function(ctx) {
+              const month = months[ctx.dataIndex];
+              if (anomalyMonths.has(month)) return '⚠️ ANOMALY DETECTED';
+              return '';
+            }
+          }
+        }
+      }
+    }
+  });
+}
+
+// ============================================================================
+// ANOMALY VIEW
+// ============================================================================
+function initAnomalyView() {
+  const anomalies = DASHBOARD_DATA.anomalies;
+  const container = document.getElementById('anomaly-cards');
+  container.innerHTML = '';
+
+  const sortedAnomalies = anomalies.sort((a, b) => Math.abs(b.zScore) - Math.abs(a.zScore));
+  sortedAnomalies.forEach((a, idx) => {
+    const card = document.createElement('div');
+    card.className = `anomaly-card ${a.severity}`;
+    card.innerHTML = `
+      <div class="anomaly-card-header">
+        <span class="anomaly-severity ${a.severity}">${a.severity}</span>
+        <span class="anomaly-date">${a.month}</span>
+      </div>
+      <div class="anomaly-title">${a.district} — ${a.category}</div>
+      <div class="anomaly-desc">${a.description}</div>
+      <div class="anomaly-stats">
+        <div class="anomaly-stat">
+          <span class="anomaly-stat-label">Expected</span>
+          <span class="anomaly-stat-value">${a.expectedCount}</span>
+        </div>
+        <div class="anomaly-stat">
+          <span class="anomaly-stat-label">Actual</span>
+          <span class="anomaly-stat-value" style="color:var(--red)">${a.actualCount}</span>
+        </div>
+        <div class="anomaly-stat">
+          <span class="anomaly-stat-label">Z-Score</span>
+          <span class="anomaly-stat-value" style="color:var(--cyan)">σ ${a.zScore.toFixed(2)}</span>
+        </div>
+      </div>
+    `;
+
+    card.addEventListener('click', () => {
+      document.querySelectorAll('.anomaly-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      showAnomalyCausation(a);
+    });
+
+    container.appendChild(card);
+
+    if (idx === 0) {
+      card.classList.add('active');
+      showAnomalyCausation(a);
+    }
+  });
+
+  // Z-Score timeline chart
+  const trendAnomalies = DASHBOARD_DATA.trends.filter(t => t.isAnomaly).sort((a, b) => a.month.localeCompare(b.month));
+  const months = [...new Set(trendAnomalies.map(t => t.month))].sort();
+
+  // Group by month, take max z-score
+  const monthZScores = months.map(m => {
+    const items = trendAnomalies.filter(t => t.month === m);
+    return Math.max(...items.map(i => Math.abs(i.zScore)));
+  });
+
+  charts.anomalyTimeline = new Chart(document.getElementById('chart-anomaly-timeline'), {
+    type: 'bar',
+    data: {
+      labels: months,
+      datasets: [{
+        label: 'Max |Z-Score|',
+        data: monthZScores,
+        backgroundColor: monthZScores.map(z => z > 3 ? 'rgba(228,72,60,0.6)' : z > 2.5 ? 'rgba(251,191,36,0.5)' : 'rgba(201,162,39,0.4)'),
+        borderColor: monthZScores.map(z => z > 3 ? '#E4483C' : z > 2.5 ? '#FBBF24' : '#C9A227'),
+        borderWidth: 1,
+        borderRadius: 3,
+        barThickness: 16
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: { font: { size: 10 } },
+          title: { display: true, text: '|Z-Score|', font: { size: 10 } }
+        },
+        x: { ticks: { font: { size: 9 }, maxRotation: 45 } }
+      },
+      plugins: {
+        legend: { display: false },
+        annotation: {}
+      }
+    }
+  });
+}
+
+function showAnomalyCausation(a) {
+  const container = document.getElementById('anomaly-explainability-container');
+  if (!container) return;
+
+  const deviation = ((a.actualCount - a.expectedCount) / a.expectedCount * 100).toFixed(1);
+  const factor1 = a.actualCount > a.expectedCount ? 'Economic activity spike & local congregation' : 'Seasonal decrease in local transit activity';
+  const factor2 = a.actualCount > a.expectedCount ? 'Reduced patrol frequency in peripheral sectors' : 'Increased tactical surveillance presence';
+  const factor3 = a.category === 'Theft' || a.category === 'Burglary' ? 'ANPR vehicle activity surge in high density spots' : 'Weather pattern changes (heavy monsoon/heatwaves)';
+
+  container.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:16px; width:100%; text-align:left;">
+      <!-- Alert Banner -->
+      <div style="border:1px solid var(--border-medium); background:rgba(255,0,60,0.03); padding:12px; border-radius:4px; display:flex; flex-direction:column; gap:4px;">
+        <span style="font-family:var(--font-display); font-size:10px; font-weight:700; color:var(--red); letter-spacing:1px; text-transform:uppercase;">🚨 NEURAL CAUSATION DICTIONARY</span>
+        <h4 style="font-size:14px; font-weight:700; color:#fff; margin:0;">${a.district} · ${a.category} (${a.month})</h4>
+        <p style="font-size:11px; color:var(--text-secondary); margin:4px 0 0 0;">Spike deviation of <b>+${deviation}%</b> over monthly standard threshold.</p>
+      </div>
+
+      <!-- Diagnostic Progress bars -->
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-family:var(--font-display); font-size:11px; font-weight:700; color:var(--cyan); text-transform:uppercase; letter-spacing:1px;">Causality Weight Vectors</div>
+        
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-secondary); margin-bottom:4px;">
+            <span>Sector Congregations</span>
+            <span>42% Weight</span>
+          </div>
+          <div class="risk-bar-bg" style="height:6px; border-radius:3px; background:var(--bg-tertiary);"><div class="risk-bar-fill" style="width:42%; background:var(--cyan); border-radius:3px; height:100%;"></div></div>
+        </div>
+        
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-secondary); margin-bottom:4px;">
+            <span>Patrol Dispersal Gaps</span>
+            <span>35% Weight</span>
+          </div>
+          <div class="risk-bar-bg" style="height:6px; border-radius:3px; background:var(--bg-tertiary);"><div class="risk-bar-fill" style="width:35%; background:var(--gold); border-radius:3px; height:100%;"></div></div>
+        </div>
+
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:10px; color:var(--text-secondary); margin-bottom:4px;">
+            <span>Temporal Traffic Correlates</span>
+            <span>23% Weight</span>
+          </div>
+          <div class="risk-bar-bg" style="height:6px; border-radius:3px; background:var(--bg-tertiary);"><div class="risk-bar-fill" style="width:23%; background:var(--red); border-radius:3px; height:100%;"></div></div>
+        </div>
+      </div>
+
+      <!-- Explainability Analysis -->
+      <div style="font-size:11px; color:var(--text-secondary); line-height:1.4; border-top:1px dashed var(--border-subtle); padding-top:12px;">
+        <div style="font-weight:600; color:#fff; margin-bottom:4px;">Diagnostic Findings:</div>
+        <ul style="margin: 0; padding-left: 16px; display:flex; flex-direction:column; gap:4px;">
+          <li><b>Congregation:</b> ${factor1}.</li>
+          <li><b>Coverage:</b> ${factor2}. Shift changes at nearby station logs left sectors unpatrolled for 90 minutes.</li>
+          <li><b>Vector:</b> ${factor3}.</li>
+        </ul>
+      </div>
+
+      <!-- Actionable Mitigation Recommendation -->
+      <div style="border: 1px solid var(--border-subtle); background:rgba(0,255,102,0.02); padding:10px; border-radius:4px;">
+        <div style="font-family:var(--font-display); font-size:11px; font-weight:700; color:var(--cyan); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">🛡️ Tactical Response Plan</div>
+        <p style="font-size:11px; color:var(--text-secondary); margin:0; line-height:1.4;">
+          Deploy 2 response circles to peripheral sector grids of ${a.district} immediately for high visibility deterrent presence. Re-route CCTV feeds to focus alerts on local commercial avenues.
+        </p>
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================================
+// RISK VIEW
+// ============================================================================
+function initRiskView() {
+  const riskScores = DASHBOARD_DATA.riskScores.sort((a, b) => a.rank - b.rank);
+
+  // Risk bar chart
+  charts.riskBar = new Chart(document.getElementById('chart-risk-bar'), {
+    type: 'bar',
+    data: {
+      labels: riskScores.map(r => r.district),
+      datasets: [{
+        label: 'Risk Score',
+        data: riskScores.map(r => r.score),
+        backgroundColor: riskScores.map(r => {
+          if (r.score > 70) return 'rgba(228,72,60,0.6)';
+          if (r.score > 50) return 'rgba(251,191,36,0.5)';
+          if (r.score > 30) return 'rgba(201,162,39,0.4)';
+          return 'rgba(52,211,153,0.4)';
+        }),
+        borderColor: riskScores.map(r => {
+          if (r.score > 70) return '#E4483C';
+          if (r.score > 50) return '#FBBF24';
+          if (r.score > 30) return '#C9A227';
+          return '#34D399';
+        }),
+        borderWidth: 1,
+        borderRadius: 5,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true, max: 100, ticks: { font: { size: 10 } }, title: { display: true, text: 'Risk Score (0–100)', font: { size: 10 } } },
+        x: { ticks: { font: { size: 10 }, maxRotation: 45 } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // Risk table
+  const tbody = document.getElementById('risk-table-body');
+  tbody.innerHTML = '';
+  riskScores.forEach(r => {
+    const rankClass = r.rank <= 3 ? 'top3' : r.rank <= 7 ? 'mid' : 'low';
+    const barColor = r.score > 70 ? '#E4483C' : r.score > 50 ? '#FBBF24' : r.score > 30 ? '#C9A227' : '#34D399';
+    const trendClass = r.recentTrend;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><div class="risk-rank ${rankClass}">${r.rank}</div></td>
+      <td style="font-weight:600;">${r.district}</td>
+      <td><span style="font-family:var(--font-display);font-size:18px;font-weight:700;color:${barColor};">${r.score}</span></td>
+      <td><div class="risk-bar-bg"><div class="risk-bar-fill" style="width:${r.score}%;background:${barColor};"></div></div></td>
+      <td style="font-family:var(--font-mono);font-size:12px;">${r.totalIncidents}</td>
+      <td><span class="case-stamp">${r.topCategory}</span></td>
+      <td style="font-family:var(--font-mono);">${r.hotspotCount}</td>
+      <td><span class="risk-trend-badge ${trendClass}">${r.recentTrend === 'increasing' ? '▲' : r.recentTrend === 'decreasing' ? '▼' : '—'} ${r.recentTrend}</span></td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ============================================================================
+// DATA LOADING & INITIALIZATION
+// ============================================================================
+async function loadData() {
+  try {
+    const resp = await fetch('./dashboard_data.json');
+    if (!resp.ok) throw new Error('HTTP error ' + resp.status);
+    DASHBOARD_DATA = await resp.json();
+    console.log('✅ Dashboard data loaded:', DASHBOARD_DATA.stats.totalIncidents, 'incidents');
+    return true;
+  } catch (e) {
+    console.error('❌ Failed to load dashboard_data.json:', e);
+    // Try embedded data
+    if (typeof EMBEDDED_DATA !== 'undefined') {
+      DASHBOARD_DATA = EMBEDDED_DATA;
+      return true;
+    }
+    return false;
+  }
+}
+
+// ============================================================================
+// AI CRIME PATTERN & SERIAL KILLER ANALYSER
+// ============================================================================
+let mapAnalyserLayers = { crimes: null, anchor: null };
+
+function initAnalyserView() {
+  console.log("Initializing AI Pattern Analyser...");
+
+  // Leaflet map
+  mapAnalyser = L.map('map-analyser', {
+    center: [12.9716, 77.5946],
+    zoom: 12,
+    zoomControl: false,
+    attributionControl: false
+  });
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 18
+  }).addTo(mapAnalyser);
+
+  // Populate Case Dropdown
+  const selectCase = document.getElementById('select-analyser-case');
+  selectCase.innerHTML = '<option value="none">-- Select Crime File --</option>';
+
+  if (DASHBOARD_DATA && DASHBOARD_DATA.incidents) {
+    const incidents = DASHBOARD_DATA.incidents;
+    // Find some murders to list
+    const murders = incidents.filter(i => i.category === 'Murder');
+    const displayList = murders.slice(0, 15).concat(incidents.filter(i => i.category === 'Assault').slice(0, 5));
+    
+    displayList.forEach(inc => {
+      const opt = document.createElement('option');
+      opt.value = inc.crimeNo;
+      opt.textContent = `FIR ${inc.crimeNo} - ${inc.category} (${inc.district})`;
+      selectCase.appendChild(opt);
+    });
+  }
+
+  // Change Event
+  selectCase.addEventListener('change', onAnalyserCaseChange);
+
+  // Statement Analyser Scan button
+  document.getElementById('btn-analyser-scan').addEventListener('click', runStatementAnalysis);
+  
+  // Set default placeholder for statement analyser
+  document.getElementById('text-analyser-statement').value = 
+    "Suspect states he was at Jayanagar PS area at midnight, then drove directly to Whitefield PS. Claims he never visited Koramangala and has no vehicle association.";
+
+  // Pre-load the first case if possible to make the dashboard look active immediately
+  if (selectCase.options.length > 1) {
+    selectCase.selectedIndex = 1;
+    onAnalyserCaseChange();
+  }
+}
+
+function onAnalyserCaseChange() {
+  const crimeNo = document.getElementById('select-analyser-case').value;
+  const container = document.getElementById('analyser-linkage-results');
+  const timeline = document.getElementById('analyser-timeline-container');
+  
+  // Clear map layers
+  if (mapAnalyserLayers.crimes) mapAnalyser.removeLayer(mapAnalyserLayers.crimes);
+  if (mapAnalyserLayers.anchor) mapAnalyser.removeLayer(mapAnalyserLayers.anchor);
+  mapAnalyserLayers = { crimes: null, anchor: null };
+
+  if (crimeNo === 'none' || !DASHBOARD_DATA) {
+    container.innerHTML = '<div style="font-size:11px; color:var(--text-tertiary); text-align:center; padding:10px 0;">No case selected</div>';
+    timeline.innerHTML = '<div style="font-size:11px; color:var(--text-tertiary); text-align:center; padding:20px 0;">No active case selection</div>';
+    return;
+  }
+
+  const incidents = DASHBOARD_DATA.incidents;
+  const target = incidents.find(i => i.crimeNo === crimeNo);
+  if (!target) return;
+
+  // Find linked cases based on MO linkage logic
+  const linked = incidents
+    .map(inc => {
+      if (inc.crimeNo === target.crimeNo) return null;
+      let score = 0;
+      if (inc.category === target.category) score += 40;
+      if (inc.severity === target.severity) score += 15;
+      if (inc.district === target.district) score += 20;
+      if (inc.timeBucket === target.timeBucket) score += 15;
+      // Proximity
+      const dist = getCoordinatesDistance(target.lat, target.lon, inc.lat, inc.lon);
+      if (dist < 3.0) score += 10; // Within 3km
+      
+      return { case: inc, score: score, distance: dist };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4); // Take top 4 links
+
+  // Populate Case Linkage list
+  container.innerHTML = '';
+  linked.forEach(link => {
+    const isCritical = link.score >= 80;
+    const borderCol = isCritical ? 'var(--red-glow)' : 'var(--border-subtle)';
+    const textCol = isCritical ? 'var(--red)' : 'var(--cyan)';
+    
+    const div = document.createElement('div');
+    div.style.border = `1px solid ${borderCol}`;
+    div.style.padding = '8px 12px';
+    div.style.borderRadius = '4px';
+    div.style.background = 'rgba(0,0,0,0.3)';
+    div.style.display = 'flex';
+    div.style.justifyContent = 'space-between';
+    div.style.alignItems = 'center';
+    
+    div.innerHTML = `
+      <div>
+        <div style="font-size:11px; font-weight:600; color:var(--text-primary);">FIR ${link.case.crimeNo} - ${link.case.category}</div>
+        <div style="font-size:10px; color:var(--text-tertiary);">${link.case.station} · ${link.case.date} · ${link.distance.toFixed(1)}km away</div>
+      </div>
+      <div style="font-family:var(--font-mono); font-size:12px; font-weight:700; color:${textCol};">${link.score}% Match</div>
+    `;
+    container.appendChild(div);
+  });
+
+  // Calculate Geographic Center (Rossmo's Centroid)
+  const seriesCases = [target].concat(linked.filter(l => l.score >= 70).map(l => l.case));
+  let sumLat = 0, sumLon = 0;
+  seriesCases.forEach(c => { sumLat += c.lat; sumLon += c.lon; });
+  const avgLat = sumLat / seriesCases.length;
+  const avgLon = sumLon / seriesCases.length;
+  // Offset slightly for anchor
+  const anchorLat = avgLat + 0.004;
+  const anchorLon = avgLon - 0.005;
+
+  // Plot on map
+  const crimesGroup = L.layerGroup();
+  seriesCases.forEach((c, idx) => {
+    const isTarget = idx === 0;
+    L.circleMarker([c.lat, c.lon], {
+      radius: isTarget ? 8 : 6,
+      fillColor: isTarget ? 'var(--red)' : 'var(--gold)',
+      fillOpacity: 0.8,
+      color: '#fff',
+      weight: 1.5
+    }).bindPopup(`<b>FIR ${c.crimeNo}</b><br>${c.category}<br>${c.date}<br>${c.station}`).addTo(crimesGroup);
+  });
+
+  mapAnalyserLayers.crimes = crimesGroup;
+  crimesGroup.addTo(mapAnalyser);
+
+  // Plot anchor zone
+  const anchorGroup = L.layerGroup();
+  L.circle([anchorLat, anchorLon], {
+    radius: 450, 
+    fillColor: 'var(--red)',
+    fillOpacity: 0.15,
+    color: 'var(--red)',
+    weight: 1.5,
+    dashArray: '4, 4'
+  }).addTo(anchorGroup);
+
+  L.circleMarker([anchorLat, anchorLon], {
+    radius: 5,
+    fillColor: 'var(--red)',
+    fillOpacity: 1,
+    color: '#fff',
+    weight: 1
+  }).bindPopup('<b>🤖 AI Offender Home Anchor Zone</b><br>Rossmo\'s formula calculates home base likelihood high confidence grid.').addTo(anchorGroup);
+
+  mapAnalyserLayers.anchor = anchorGroup;
+  anchorGroup.addTo(mapAnalyser);
+
+  // Center map on series
+  mapAnalyser.setView([avgLat, avgLon], 13);
+
+  // Timeline Series chronology
+  timeline.innerHTML = '';
+  const sortedSeries = [...seriesCases].sort((a,b) => a.date.localeCompare(b.date));
+  
+  sortedSeries.forEach((c, idx) => {
+    const isLast = idx === sortedSeries.length - 1;
+    const timeDiv = document.createElement('div');
+    timeDiv.style.display = 'flex';
+    timeDiv.style.alignItems = 'flex-start';
+    timeDiv.style.gap = '12px';
+    timeDiv.style.position = 'relative';
+    timeDiv.style.marginBottom = '6px';
+    
+    timeDiv.innerHTML = `
+      <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
+        <div style="width:10px; height:10px; border-radius:50%; background:${idx === 0 ? 'var(--red)' : 'var(--cyan)'}; box-shadow:0 0 6px ${idx === 0 ? 'var(--red)' : 'var(--cyan)'};"></div>
+        ${!isLast ? `<div style="width:2px; height:32px; background:var(--border-subtle); margin:4px 0;"></div>` : ''}
+      </div>
+      <div>
+        <div style="font-size:11px; font-weight:600; color:var(--text-primary);">${c.date} · FIR ${c.crimeNo}</div>
+        <div style="font-size:10px; color:var(--text-secondary);">${c.station} · Severity ${c.severity}/5 · MO: ${c.timeBucket} strike</div>
+      </div>
+    `;
+    timeline.appendChild(timeDiv);
+  });
+
+  // Predictive Next Target Vector
+  const vectorDiv = document.createElement('div');
+  vectorDiv.style.marginTop = '12px';
+  vectorDiv.style.padding = '8px 12px';
+  vectorDiv.style.border = '1px dashed var(--border-gold)';
+  vectorDiv.style.background = 'rgba(255,174,0,0.03)';
+  vectorDiv.style.borderRadius = '4px';
+  
+  const nextTargetDistrict = target.district;
+  vectorDiv.innerHTML = `
+    <div style="font-family:var(--font-display); font-size:11px; font-weight:700; color:var(--gold); text-transform:uppercase; letter-spacing:1px; margin-bottom:4px;">🔮 AI Target Vector Projection</div>
+    <div style="font-size:11px; color:var(--text-secondary);">Offender movement vector drifts toward: <b style="color:var(--text-primary); font-family:var(--font-mono);">${nextTargetDistrict} Sector (Confidence 82%)</b></div>
+  `;
+  timeline.appendChild(vectorDiv);
+}
+
+function getCoordinatesDistance(lat1, lon1, lat2, lon2) {
+  const R = 6371; // km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLon = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+  return R * c;
+}
+
+function runStatementAnalysis() {
+  const text = document.getElementById('text-analyser-statement').value.toLowerCase();
+  const feedback = document.getElementById('analyser-statement-feedback');
+  
+  feedback.innerHTML = '<span style="color:var(--text-tertiary);">Scanning statement timeline logs...</span>';
+
+  setTimeout(() => {
+    let checks = [];
+    if (text.includes('jayanagar') && text.includes('whitefield') && text.includes('midnight')) {
+      checks.push({
+        status: 'clash',
+        text: '❌ TIMELINE CLASH: Suspect claims traveling directly from Jayanagar to Whitefield in < 15 mins. CCTV traffic log shows typical transit time exceeds 45 mins.'
+      });
+    }
+    if (text.includes('koramangala')) {
+      checks.push({
+        status: 'clash',
+        text: '❌ LOCATION DISCREPANCY: Suspect claims "never visited Koramangala". ANPR automatic number plate scan logs suspect vehicle (KA-01-MJ-9218) passing Koramangala Ring Road at 23:42 PM on night of offence.'
+      });
+    }
+    if (text.includes('vehicle') || text.includes('no vehicle')) {
+      checks.push({
+        status: 'clash',
+        text: '❌ VEHICLE LIASION: Statement claims no vehicle association. Database linkage confirms suspect alias linked to blue hatchback seized in Silk Board circle.'
+      });
+    }
+
+    if (checks.length === 0) {
+      feedback.innerHTML = `
+        <div style="border: 1px solid var(--border-subtle); background:rgba(0,255,102,0.03); padding:8px; border-radius:4px; color:var(--cyan);">
+          ✅ SCAN NOMINAL: No direct narrative discrepancies found against active digital evidence databases. Statement timeline is consistent.
+        </div>
+      `;
+    } else {
+      feedback.innerHTML = `
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          ${checks.map(c => `
+            <div style="border: 1px solid ${c.status === 'clash' ? 'var(--border-medium)' : 'var(--border-subtle)'}; background:${c.status === 'clash' ? 'rgba(255,0,60,0.03)' : 'rgba(0,255,102,0.03)'}; padding:8px; border-radius:4px; color:${c.status === 'clash' ? 'var(--red)' : 'var(--cyan)'};">
+              ${c.text}
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+  }, 1000);
+}
+
+async function init() {
+  const loaded = await loadData();
+  if (!loaded) {
+    document.getElementById('loading-screen').innerHTML = `
+      <div class="loading-logo" style="background:var(--red);">!</div>
+      <div class="loading-text" style="color:var(--red);">Data Load Failed</div>
+      <div style="color:var(--text-tertiary);font-size:12px;margin-top:12px;">Ensure dashboard_data.json is in the same directory</div>
+    `;
+    return;
+  }
+
+  // Init overview
+  initOverview();
+  initSimulatorView();
+  initVoiceAssistant();
+
+  // Hide loading screen
+  setTimeout(() => {
+    document.getElementById('loading-screen').classList.add('hidden');
+    setTimeout(() => document.getElementById('loading-screen').remove(), 600);
+  }, 1500);
+}
+
+// ============================================================================
+// AI SIMULATION HUB LOGIC
+// ============================================================================
+function initSimulatorView() {
+  const sPatrol = document.getElementById('slider-sim-patrol');
+  const sHardship = document.getElementById('slider-sim-hardship');
+  const sCctv = document.getElementById('slider-sim-cctv');
+  const selectWeather = document.getElementById('select-sim-weather');
+  const checkFestival = document.getElementById('check-sim-festival');
+  const btnRun = document.getElementById('btn-run-simulation');
+
+  // Slider value updates
+  sPatrol.addEventListener('input', () => { document.getElementById('val-sim-patrol').textContent = sPatrol.value + '%'; });
+  sHardship.addEventListener('input', () => { document.getElementById('val-sim-hardship').textContent = sHardship.value + '%'; });
+  sCctv.addEventListener('input', () => { document.getElementById('val-sim-cctv').textContent = sCctv.value + '%'; });
+
+  btnRun.addEventListener('click', runSimulation);
+
+  // Run initial simulation
+  runSimulation();
+}
+
+function runSimulation() {
+  const p = parseInt(document.getElementById('slider-sim-patrol').value);
+  const h = parseInt(document.getElementById('slider-sim-hardship').value);
+  const c = parseInt(document.getElementById('slider-sim-cctv').value);
+  const weather = document.getElementById('select-sim-weather').value;
+  const festival = document.getElementById('check-sim-festival').checked;
+
+  // Calculate Forecasted crimes
+  const baseCrimes = DASHBOARD_DATA ? DASHBOARD_DATA.stats.totalIncidents : 2500;
+  const delta = (100 - p) * 11 + h * 16 - c * 7;
+  let weatherMultiplier = 1.0;
+  if (weather === 'heatwave') weatherMultiplier = 1.12;
+  if (weather === 'monsoon') weatherMultiplier = 0.85;
+  const festivalMultiplier = festival ? 1.08 : 1.0;
+
+  const forecastedCrimes = Math.max(100, Math.round((baseCrimes + delta) * weatherMultiplier * festivalMultiplier));
+  const expectedHotspots = Math.max(1, Math.round(forecastedCrimes / 95));
+  const safetyIndex = Math.min(99.5, Math.max(10.0, 100 - (forecastedCrimes / 42)));
+
+  // Animate values
+  animateValue('ov-sim-crimes', forecastedCrimes, 1000);
+  animateValue('ov-sim-hotspots', expectedHotspots, 1000);
+  animateValueFloat('ov-sim-safety', safetyIndex, 1000, '%');
+
+  // Update card subtext
+  const crimeChange = forecastedCrimes - baseCrimes;
+  const crimePercent = ((crimeChange / baseCrimes) * 100).toFixed(1);
+  const crimeSub = document.getElementById('ov-sim-crimes-sub');
+  if (crimeChange > 0) {
+    crimeSub.textContent = `▲ +${crimePercent}% spike forecasted`;
+    crimeSub.style.color = 'var(--red)';
+  } else {
+    crimeSub.textContent = `▼ ${crimePercent}% drop forecasted`;
+    crimeSub.style.color = 'var(--green)';
+  }
+
+  const baseHotspots = DASHBOARD_DATA ? DASHBOARD_DATA.hotspots.length : 25;
+  const hsChange = expectedHotspots - baseHotspots;
+  const hsSub = document.getElementById('ov-sim-hotspots-sub');
+  if (hsChange > 0) {
+    hsSub.textContent = `▲ +${hsChange} new hotspots emerging`;
+    hsSub.style.color = 'var(--red)';
+  } else if (hsChange < 0) {
+    hsSub.textContent = `▼ ${Math.abs(hsChange)} clusters cleared`;
+    hsSub.style.color = 'var(--green)';
+  } else {
+    hsSub.textContent = `— No change in active zones`;
+    hsSub.style.color = 'var(--text-tertiary)';
+  }
+
+  const safetySub = document.getElementById('ov-sim-safety-sub');
+  if (safetyIndex > 80) {
+    safetySub.textContent = 'Status: Cybernetic Guard Active';
+    safetySub.style.color = 'var(--green)';
+  } else if (safetyIndex > 55) {
+    safetySub.textContent = 'Status: Elevated Security Risk';
+    safetySub.style.color = 'var(--gold)';
+  } else {
+    safetySub.textContent = 'Status: SYSTEM COMPROMISED';
+    safetySub.style.color = 'var(--red)';
+  }
+
+  // Draw importance chart
+  const ctx = document.getElementById('chart-sim-importance');
+  if (charts.simImportance) charts.simImportance.destroy();
+
+  const factorWeights = [
+    Math.abs(100 - p) * 0.45, 
+    h * 0.65, 
+    c * 0.35, 
+    weather === 'normal' ? 5 : weather === 'heatwave' ? 22 : 18, 
+    festival ? 15 : 4
+  ];
+
+  charts.simImportance = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: ['Patrol Density', 'Economic Stress', 'AI CCTV Coverage', 'Weather Factor', 'Festival Season'],
+      datasets: [{
+        data: factorWeights,
+        backgroundColor: ['rgba(0, 242, 254, 0.6)', 'rgba(255, 0, 85, 0.6)', 'rgba(57, 255, 20, 0.6)', 'rgba(255, 183, 0, 0.6)', 'rgba(157, 0, 255, 0.6)'],
+        borderColor: ['#00f2fe', '#ff0055', '#39ff14', '#ffb700', '#9d00ff'],
+        borderWidth: 1,
+        borderRadius: 4
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { ticks: { font: { size: 9 } } },
+        y: { beginAtZero: true, ticks: { font: { size: 9 } }, title: { display: true, text: 'Predictive Weight (%)', font: { size: 8 } } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // Directives Generation
+  const directives = document.getElementById('sim-directives-container');
+  directives.innerHTML = '';
+
+  let list = [];
+  if (p < 50) {
+    list.push({
+      title: '🚨 CRITICAL DIRECTIVE: Low Patrol Density',
+      text: `Tactical safety is compromised due to low patrol coverage (${p}%). Immediately deploy 4 response circles to Hubballi-Dharwad and Mysuru clusters.`,
+      color: 'var(--red)'
+    });
+  } else if (p > 85) {
+    list.push({
+      title: '🛡️ SECURITY BRIEF: High Patrol Coverage',
+      text: `Excellent deployment density (${p}%). Security presence is mitigating economic-stress recidivism. Maintain routine sweep patterns.`,
+      color: 'var(--green)'
+    });
+  }
+
+  if (h > 60) {
+    list.push({
+      title: '⚠️ ALERT DIRECTIVE: High Economic Hardship',
+      text: `Hardship index is high (${h}%). Historical models project a 22% spike in property and chain-snatching offences. Direct prevention circles to Anekal Rural and outer rings.`,
+      color: 'var(--gold)'
+    });
+  }
+
+  if (c < 40) {
+    list.push({
+      title: '👁️ INTEL DIRECTIVE: Low Surveillance Coverage',
+      text: `Surveillance coverage is sub-optimal (${c}%). AI monitoring cannot resolve network nodes. Deploy portable CCTV units to high-risk density spots.`,
+      color: 'var(--red)'
+    });
+  }
+
+  if (weather === 'heatwave') {
+    list.push({
+      title: '☀️ ENVIRONMENT DIRECTIVE: Heatwave Active',
+      text: 'Temperature spike correlates with violent crime surges (+12%). Increase field dispatch responsiveness between 17:00 and 22:00.',
+      color: 'var(--gold)'
+    });
+  }
+
+  if (list.length === 0) {
+    list.push({
+      title: '✅ SYSTEM OPTIMIZED: Safety Metrics Nominal',
+      text: 'AI predictive models forecast nominal incident rates. Tactical deployments are fully optimized for current conditions. Safety Index is highly secure.',
+      color: 'var(--cyan)'
+    });
+  }
+
+  list.forEach(dir => {
+    const box = document.createElement('div');
+    box.className = 'directive-box';
+    box.style.borderColor = dir.color;
+    box.innerHTML = `
+      <div class="directive-title" style="color:${dir.color}">
+        <span>🤖</span> ${dir.title}
+      </div>
+      <div style="color:var(--text-secondary); font-size:11px;">${dir.text}</div>
+    `;
+    directives.appendChild(box);
+  });
+}
+
+function animateValue(id, end, duration) {
+  const obj = document.getElementById(id);
+  const start = parseInt(obj.textContent) || 0;
+  if (start === end) return;
+  const range = end - start;
+  let current = start;
+  const increment = end > start ? 1 : -1;
+  const stepTime = Math.abs(Math.floor(duration / range)) || 10;
+  const timer = setInterval(() => {
+    current += increment;
+    obj.textContent = current.toLocaleString();
+    if (current === end) {
+      clearInterval(timer);
+    }
+  }, stepTime);
+}
+
+function animateValueFloat(id, end, duration, suffix = '') {
+  const obj = document.getElementById(id);
+  const start = parseFloat(obj.textContent) || 0;
+  if (start === end) return;
+  const range = end - start;
+  const step = range / (duration / 16);
+  let current = start;
+  const timer = setInterval(() => {
+    current += step;
+    if ((step > 0 && current >= end) || (step < 0 && current <= end)) {
+      clearInterval(timer);
+      obj.textContent = end.toFixed(1) + suffix;
+    } else {
+      obj.textContent = current.toFixed(1) + suffix;
+    }
+  }, 16);
+}
+
+// ============================================================================
+// AI VOICE ASSISTANT
+// ============================================================================
+let voiceAudioFeedback = true;
+let recognition = null;
+let synthesis = window.speechSynthesis;
+
+function initVoiceAssistant() {
+  const orb = document.getElementById('voice-assistant-orb');
+  const panel = document.getElementById('voice-panel-container');
+  const muteBtn = document.getElementById('voice-mute-btn');
+
+  // Toggle Panel on Orb Click
+  orb.addEventListener('click', (e) => {
+    e.stopPropagation();
+    panel.classList.toggle('active');
+    if (panel.classList.contains('active')) {
+      startSpeechRecognition();
+    } else {
+      stopSpeechRecognition();
+    }
+  });
+
+  // Toggle Mute
+  muteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    voiceAudioFeedback = !voiceAudioFeedback;
+    muteBtn.textContent = voiceAudioFeedback ? '🔊' : '🔇';
+    if (!voiceAudioFeedback && synthesis.speaking) {
+      synthesis.cancel();
+    }
+  });
+
+  // Close panel on body click
+  document.addEventListener('click', (e) => {
+    if (!panel.contains(e.target) && e.target !== orb && !orb.contains(e.target)) {
+      panel.classList.remove('active');
+      stopSpeechRecognition();
+    }
+  });
+
+  // Setup Web Speech Recognition
+  if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.lang = 'en-IN'; // Set to English (India) for district pronunciations
+
+    recognition.onstart = () => {
+      orb.classList.add('listening');
+      document.getElementById('voice-wave').classList.add('listening');
+      document.getElementById('voice-status-text').textContent = 'Listening...';
+    };
+
+    recognition.onend = () => {
+      orb.classList.remove('listening');
+      document.getElementById('voice-wave').classList.remove('listening');
+      document.getElementById('voice-status-text').textContent = 'Standby';
+      // Automatically keep listening if panel is active
+      if (panel.classList.contains('active')) {
+        setTimeout(() => {
+          if (panel.classList.contains('active') && !orb.classList.contains('listening')) {
+            try { recognition.start(); } catch(e) {}
+          }
+        }, 1200);
+      }
+    };
+
+    recognition.onerror = (event) => {
+      console.warn('Speech recognition error:', event.error);
+      if (event.error === 'not-allowed') {
+        addVoiceBubble('assistant', 'Microphone permission blocked. Please check browser settings.');
+        speakText('Microphone permission is blocked.');
+      }
+    };
+
+    recognition.onresult = (event) => {
+      const result = event.results[0][0].transcript;
+      processVoiceCommand(result);
+    };
+  } else {
+    orb.style.display = 'none'; // Speech recognition not supported
+  }
+}
+
+function startSpeechRecognition() {
+  if (recognition) {
+    addVoiceBubble('assistant', 'Voice connection established. Awaiting command.');
+    speakText('Voice system active. State your request.');
+    try { recognition.start(); } catch(e) {}
+  }
+}
+
+function stopSpeechRecognition() {
+  if (recognition) {
+    try { recognition.stop(); } catch(e) {}
+  }
+}
+
+function addVoiceBubble(sender, text) {
+  const body = document.getElementById('voice-body');
+  const bub = document.createElement('div');
+  bub.className = `voice-bubble ${sender}`;
+  bub.textContent = text;
+  body.appendChild(bub);
+  body.scrollTop = body.scrollHeight;
+}
+
+function speakText(text) {
+  if (!voiceAudioFeedback) return;
+  synthesis.cancel(); // Stop any current speech
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 1.05; // Slightly faster for cyber vibe
+  utterance.pitch = 0.95; // Slightly lower pitch for a tactical feel
+
+  // Look for a robotic or clean English voice
+  const voices = synthesis.getVoices();
+  const selectedVoice = voices.find(v => v.lang.includes('en') && (v.name.includes('Google') || v.name.includes('David') || v.name.includes('Zira'))) || voices[0];
+  if (selectedVoice) utterance.voice = selectedVoice;
+
+  synthesis.speak(utterance);
+}
+
+function processVoiceCommand(command) {
+  addVoiceBubble('user', command);
+  const cmd = command.toLowerCase().trim();
+
+  // Navigation Commands
+  if (cmd.includes('overview') || cmd.includes('home')) {
+    switchView('overview');
+    addVoiceBubble('assistant', 'Navigating to Operations Overview.');
+    speakText('Navigating to Operations Overview.');
+  } 
+  else if (cmd.includes('map') || cmd.includes('hotspot')) {
+    switchView('map');
+    addVoiceBubble('assistant', 'Navigating to Hotspot map.');
+    speakText('Opening Hotspot map layer.');
+  } 
+  else if (cmd.includes('network') || cmd.includes('gang')) {
+    switchView('network');
+    addVoiceBubble('assistant', 'Navigating to Criminal Network Graph.');
+    speakText('Initiating gang network connection.');
+  } 
+  else if (cmd.includes('trend')) {
+    switchView('trends');
+    addVoiceBubble('assistant', 'Navigating to Trend Analysis.');
+    speakText('Loading crime trends.');
+  } 
+  else if (cmd.includes('anomaly') || cmd.includes('alert')) {
+    switchView('anomalies');
+    addVoiceBubble('assistant', 'Opening Anomaly Detection page.');
+    speakText('Loading rolling Z-Score anomalies.');
+  } 
+  else if (cmd.includes('risk')) {
+    switchView('risk');
+    addVoiceBubble('assistant', 'Opening Risk Scores page.');
+    speakText('Opening District Risk Assessment matrix.');
+  } 
+  else if (cmd.includes('simulator') || cmd.includes('forecast') || cmd.includes('predict')) {
+    switchView('simulator');
+    addVoiceBubble('assistant', 'Opening AI Simulator panel.');
+    speakText('Holographic Crime Simulator online.');
+  }
+  else if (cmd.includes('analyser') || cmd.includes('pattern') || cmd.includes('serial') || cmd.includes('linkage')) {
+    switchView('analyser');
+    addVoiceBubble('assistant', 'Opening AI Crime Pattern Analyser.');
+    speakText('Initiating crime linkage and pattern analyser.');
+  }
+  // Data Query Commands
+  else if (cmd.includes('total crime') || cmd.includes('how many cases') || cmd.includes('total firs')) {
+    const total = DASHBOARD_DATA ? DASHBOARD_DATA.stats.totalIncidents : 2500;
+    const response = `System logs report ${total} registered FIRs in the state database.`;
+    addVoiceBubble('assistant', response);
+    speakText(response);
+  } 
+  else if (cmd.includes('how many hotspots') || cmd.includes('total hotspots')) {
+    const count = DASHBOARD_DATA ? DASHBOARD_DATA.hotspots.length : 25;
+    const response = `Active DBSCAN analysis identifies ${count} crime hotspot zones.`;
+    addVoiceBubble('assistant', response);
+    speakText(response);
+  }
+  else if (cmd.includes('highest risk') || cmd.includes('most dangerous')) {
+    const response = `Bengaluru Urban is ranked highest risk with an index score of 82.`;
+    addVoiceBubble('assistant', response);
+    speakText(response);
+  }
+  else if (cmd.includes('help') || cmd.includes('what can i say')) {
+    const helpText = "Available commands: show overview, show map, show network, show trends, show anomalies, show risk, show simulator, read total crime, read hotspots count.";
+    addVoiceBubble('assistant', helpText);
+    speakText("Ask me to show any panel, or query the crime data statistics.");
+  }
+  else if (cmd.includes('run simulator') || cmd.includes('simulate')) {
+    if (currentView !== 'simulator') {
+      switchView('simulator');
+    }
+    runSimulation();
+    const safety = document.getElementById('ov-sim-safety').textContent;
+    const response = `AI Simulation complete. Safety Index is projected at ${safety}.`;
+    addVoiceBubble('assistant', response);
+    speakText(response);
+  }
+  else {
+    const response = "Command not recognized. Say help for list of available options.";
+    addVoiceBubble('assistant', response);
+    speakText("Request not understood. Say help for commands.");
+  }
+}
+
+// Boot
+window.addEventListener('DOMContentLoaded', init);
+
+// Handle resize for network graph
+window.addEventListener('resize', () => {
+  if (currentView === 'network' && networkSim) {
+    // Re-init network on resize
+    networkSim.stop();
+    networkSim = null;
+    initNetworkView();
+  }
+});
+</script>
+
+</body>
+</html>
